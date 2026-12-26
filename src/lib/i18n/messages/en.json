@@ -484,5 +484,6 @@
   "Hide private keys": "Hide private keys",
   "Synchronize": "Synchronize",
   "Close": "Close",
+  "Swap is not available for the real Monero wallet yet.": "Swap is not available for the real Monero wallet yet.",
   "~{time} min": "~{time} min"
 }

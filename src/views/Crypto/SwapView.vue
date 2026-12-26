@@ -59,6 +59,9 @@ export default {
     holding() {
       return getHolding(this.cryptoId);
     },
+    isRealXmr() {
+      return state.realXmr && this.cryptoId === 'monero@monero';
+    },
     priceFrom() {
       const price = state.prices[this.cryptoId]?.price;
       return price !== undefined ? Number(price) : undefined;
@@ -66,6 +69,7 @@ export default {
     targets() {
       return getAddableCryptos()
         .filter((item) => item.type === 'coin' && item._id !== this.cryptoId && item.coingecko?.id)
+        .filter((item) => !(state.realXmr && item._id === 'monero@monero'))
         .sort((a, b) => (a.meta?.rank || Infinity) - (b.meta?.rank || Infinity));
     },
     target() {
@@ -127,6 +131,10 @@ export default {
     },
     async confirm() {
       if (this.isLoading) return;
+      if (this.isRealXmr) {
+        this.errors.amount = this.$t('Swap is not available for the real Monero wallet yet.');
+        return;
+      }
       this.errors = { amount: undefined, to: undefined };
       if (!this.amountValue || this.amountValue.value <= 0n) {
         this.errors.amount = this.$t('Invalid value');
@@ -185,6 +193,12 @@ export default {
     :title="$t('Swap {symbol}', { symbol: crypto?.symbol || '' })"
     :description="subtitle"
   >
+    <div
+      v-if="isRealXmr"
+      class="cs-swap__notice"
+    >
+      {{ $t('Swap is not available for the real Monero wallet yet.') }}
+    </div>
     <CsFormGroup>
       <CsFormAmountInput
         v-model="amountValue"
@@ -252,6 +266,14 @@ export default {
 
 <style lang="scss">
   .cs-swap {
+    &__notice {
+      @include text-sm;
+      padding: var(--spacing-md);
+      border-radius: 0.625rem;
+      background-color: var(--color-secondary-light);
+      color: var(--color-secondary);
+    }
+
     &__available {
       @include text-sm;
       color: var(--color-secondary);

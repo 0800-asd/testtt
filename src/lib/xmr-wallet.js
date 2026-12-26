@@ -279,12 +279,13 @@ export async function initXmrWallet(pin) {
   xmr.error = null;
   initPromise = (async () => {
     try {
+      // XMR es siempre real: nunca se debe caer al saldo/historial ficticio.
+      storeState.realXmr = true;
       const seedHex = getOrCreateSeed(pin);
       seedBytes = hex.decode(seedHex);
       xmr.seedHex = seedHex;
       wallet = createWallet();
       await wallet.create(seedBytes);
-      storeState.realXmr = true;
       syncStaticState();
       xmr.ready = true;
       ensurePrice(XMR_ID);
