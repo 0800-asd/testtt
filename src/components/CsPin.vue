@@ -33,7 +33,8 @@ export default {
       isLoading: false,
       isWrong: false,
       isSuccess: false,
-      isTyping: false,
+      queue: [],
+      processing: false,
       pressedKey: null,
       error: undefined,
     };
@@ -55,21 +56,38 @@ export default {
     window.removeEventListener('keydown', this.keydown);
   },
   methods: {
-    // Cada dígito tarda en aparecer (teclado "lento" realista).
-    async enter(number) {
-      if (this.isLoading || this.isTyping) return;
-      if (this.value.length >= 4) return;
-      this.isTyping = true;
-      this.pressedKey = number;
+    // Escritura ágil: cada dígito aparece con una pequeña animación (~0,12 s),
+    // pero los toques rápidos se encolan para no perder ninguno.
+    enter(number) {
+      if (this.isLoading) return;
+      const pending = this.value.length + this.queue.length + (this.pressedKey !== null ? 1 : 0);
+      if (pending >= 4) return;
       this.error = undefined;
-      await randomDelay(240, 380);
-      this.pressedKey = null;
-      this.value += String(number);
-      this.isTyping = false;
-      window.taptic?.tap();
+      this.queue.push(Number(number));
+      this.processQueue();
+    },
+    async processQueue() {
+      if (this.processing) return;
+      this.processing = true;
+      try {
+        while (this.queue.length && this.value.length < 4) {
+          const number = this.queue.shift();
+          this.pressedKey = number;
+          await randomDelay(90, 160);
+          this.pressedKey = null;
+          if (this.value.length < 4) {
+            this.value += String(number);
+            window.taptic?.tap();
+          }
+        }
+      } finally {
+        this.processing = false;
+      }
     },
     backspace() {
-      if (this.isLoading || this.isTyping) return;
+      if (this.isLoading) return;
+      this.queue = [];
+      if (!this.value.length) return;
       this.value = this.value.slice(0, -1);
       window.taptic?.tap();
     },

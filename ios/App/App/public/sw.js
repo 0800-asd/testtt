@@ -1,5 +1,5 @@
 // Generado automáticamente por scripts/build-sw.mjs
-const CACHE = "coinwallet-pwa-8f7b0b1a65";
+const CACHE = "coinwallet-pwa-fb365a503c";
 const ASSETS = [
   "./",
   "./index.html",
@@ -8,7 +8,7 @@ const ASSETS = [
   "./apple-touch-icon.png",
   "./assets/css/CsPriceChartApex-d079c1d8.css",
   "./assets/css/index-a0d43f2d.css",
-  "./assets/js/CsPriceChartApex-ffb06f26.js",
+  "./assets/js/CsPriceChartApex-6db0335a.js",
   "./assets/js/ar-ab8537c7.js",
   "./assets/js/bs-61835a4d.js",
   "./assets/js/cs-899ea5f5.js",
@@ -21,8 +21,8 @@ const ASSETS = [
   "./assets/js/hr-bb43b6a5.js",
   "./assets/js/hu-3eec5509.js",
   "./assets/js/id-68d91f41.js",
-  "./assets/js/index-ce9169bc.js",
-  "./assets/js/index-f266e0b7.js",
+  "./assets/js/index-4ea6647e.js",
+  "./assets/js/index-67ef2dd8.js",
   "./assets/js/it-53b8db1f.js",
   "./assets/js/ja-0011c75e.js",
   "./assets/js/km-8262fed6.js",
