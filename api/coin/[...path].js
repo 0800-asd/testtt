@@ -1,14 +1,15 @@
 // Proxy de solo lectura hacia coin.space (para assets públicos, p. ej. el WASM oficial de Monero).
 export default async function handler(req, res) {
   try {
-    const rawPath = req.query?.path;
-    const path = Array.isArray(rawPath) ? rawPath.join('/') : String(rawPath || '');
+    const rawUrl = String(req.url || '');
+    const searchIndex = rawUrl.indexOf('?');
+    const rawPathname = searchIndex >= 0 ? rawUrl.slice(0, searchIndex) : rawUrl;
+    const path = decodeURIComponent(rawPathname.replace(/^\/api\/coin\/?/, ''));
     if (!/^[a-zA-Z0-9/_\-.]+$/.test(path)) {
       res.status(400).json({ error: 'invalid path' });
       return;
     }
-    const searchIndex = (req.url || '').indexOf('?');
-    const search = searchIndex >= 0 ? req.url.slice(searchIndex) : '';
+    const search = searchIndex >= 0 ? rawUrl.slice(searchIndex) : '';
     const target = `https://coin.space/${path}${search}`;
     const upstream = await fetch(target, {
       method: 'GET',

@@ -2,14 +2,15 @@
 // Reenvía la petición firmada (X-Release, X-Date, Signature) tal cual, sin custodiar claves.
 export default async function handler(req, res) {
   try {
-    const rawPath = req.query?.path;
-    const path = Array.isArray(rawPath) ? rawPath.join('/') : String(rawPath || '');
-    if (!/^[a-zA-Z0-9/_\-.]+$/.test(path)) {
+    const rawUrl = String(req.url || '');
+    const searchIndex = rawUrl.indexOf('?');
+    const rawPathname = searchIndex >= 0 ? rawUrl.slice(0, searchIndex) : rawUrl;
+    const path = decodeURIComponent(rawPathname.replace(/^\/api\/xmr\/?/, ''));
+    if (!path || !/^[a-zA-Z0-9/_\-.]+$/.test(path)) {
       res.status(400).json({ error: 'invalid path' });
       return;
     }
-    const searchIndex = (req.url || '').indexOf('?');
-    const search = searchIndex >= 0 ? req.url.slice(searchIndex) : '';
+    const search = searchIndex >= 0 ? rawUrl.slice(searchIndex) : '';
     const target = `https://xmr.coin.space/api/v1/${path}${search}`;
     const headers = {
       'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
