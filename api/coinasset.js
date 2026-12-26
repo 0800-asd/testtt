@@ -1,6 +1,13 @@
 // Proxy de solo lectura hacia coin.space usando ?path=... (para assets públicos como el WASM de Monero).
 export default async function handler(req, res) {
   try {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept');
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
     const path = String(req.query?.path || '').replace(/^\/+/, '');
     if (!path || !/^[a-zA-Z0-9/_@.\-]+$/.test(path)) {
       res.status(400).json({ error: 'invalid path' });

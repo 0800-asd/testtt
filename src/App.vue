@@ -6,6 +6,7 @@ import PinGate from './components/PinGate.vue';
 import { state, clearPortfolio } from './lib/store.js';
 import { setLanguage } from './lib/i18n.js';
 import { hasPin, clearPin } from './lib/pin.js';
+import { initXmrWallet, refreshXmrWallet } from './lib/xmr-wallet.js';
 
 const LOCK_AFTER_HIDDEN_MS = 30 * 1000;
 
@@ -65,9 +66,15 @@ export default {
       this.pinExists = hasPin();
       this.locked = true;
     },
-    onUnlocked() {
+    async onUnlocked(pin) {
       this.pinExists = true;
+      try {
+        await initXmrWallet(pin);
+      } catch (err) {
+        console.warn('No se pudo inicializar la wallet XMR:', err);
+      }
       this.locked = false;
+      refreshXmrWallet().catch(() => {});
     },
     onLogout() {
       clearPin();

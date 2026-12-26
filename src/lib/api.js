@@ -25,6 +25,10 @@ function getSeedBytes() {
   return hex.decode(seedHex);
 }
 
+export function getDeviceSeedBytes() {
+  return getSeedBytes();
+}
+
 export function getDeviceId() {
   return hex.encode(ed25519.getPublicKey(getSeedBytes()));
 }

@@ -19,6 +19,7 @@ import {
 import { defineAppProperty, safeOpen } from './lib/helpers.js';
 import { utils } from './lib/utils.js';
 import { UI_VERSION, APP_VERSION } from './lib/version.js';
+import { initXmrRefresh } from './lib/xmr-wallet.js';
 
 async function main() {
   document.addEventListener('touchstart', () => {}, false); // fix safari :active bug
@@ -85,6 +86,7 @@ async function main() {
   initPendingConfirmations();
   refreshCatalog();
   syncLegacyMoneroTimestamps();
+  initXmrRefresh();
 }
 
 main().catch((err) => {

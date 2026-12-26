@@ -9,6 +9,7 @@ import {
   ensurePrice,
   refreshPrices,
 } from '../../lib/store.js';
+import { xmr, initXmrWallet, refreshXmrWallet } from '../../lib/xmr-wallet.js';
 
 import CsLoader from '../../components/CsLoader.vue';
 import CsNavbar from '../../components/CsNavbar.vue';
@@ -39,7 +40,11 @@ export default {
     crypto() {
       return getCrypto(this.cryptoId);
     },
+    isRealXmr() {
+      return state.realXmr && this.cryptoId === 'monero@monero';
+    },
     items() {
+      if (this.isRealXmr) return xmr.transactions;
       return state.transactions
         .filter((tx) => tx.cryptoId === this.cryptoId)
         .sort((a, b) => b.timestamp - a.timestamp);
@@ -59,10 +64,17 @@ export default {
     async load() {
       this.isLoading = true;
       try {
-        await withMinDelay(Promise.all([
-          ensureFabricatedTxAsync(this.cryptoId),
-          ensurePrice(this.cryptoId),
-        ]), 1000);
+        if (this.isRealXmr) {
+          await withMinDelay(Promise.all([
+            initXmrWallet().then(() => refreshXmrWallet()).catch(() => {}),
+            ensurePrice(this.cryptoId),
+          ]), 1000);
+        } else {
+          await withMinDelay(Promise.all([
+            ensureFabricatedTxAsync(this.cryptoId),
+            ensurePrice(this.cryptoId),
+          ]), 1000);
+        }
       } finally {
         this.isLoading = false;
       }
@@ -71,16 +83,27 @@ export default {
       if (this.isLoading) return;
       this.isLoading = true;
       try {
-        await withMinDelay(Promise.all([
-          refreshPrices(),
-          ensureFabricatedTxAsync(this.cryptoId),
-          ensurePrice(this.cryptoId),
-        ]), 1300);
+        if (this.isRealXmr) {
+          await withMinDelay(Promise.all([
+            refreshPrices(),
+            refreshXmrWallet(),
+            ensurePrice(this.cryptoId),
+          ]), 1300);
+        } else {
+          await withMinDelay(Promise.all([
+            refreshPrices(),
+            ensureFabricatedTxAsync(this.cryptoId),
+            ensurePrice(this.cryptoId),
+          ]), 1300);
+        }
       } finally {
         this.isLoading = false;
       }
     },
     status(item) {
+      if (item.status === 'failed') {
+        return this.$t('Transaction failed');
+      }
       if (item.status === 'pending') {
         return this.$t('Pending {confirmations}', {
           confirmations: `${item.confirmations ?? 0}/${item.minConfirmations ?? 10}`,

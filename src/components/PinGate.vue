@@ -15,8 +15,8 @@ export default {
   },
   emits: ['unlocked', 'logout'],
   methods: {
-    success() {
-      this.$emit('unlocked');
+    success(pin) {
+      this.$emit('unlocked', pin);
     },
     logout() {
       this.$emit('logout');

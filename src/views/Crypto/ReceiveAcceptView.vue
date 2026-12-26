@@ -1,14 +1,15 @@
 <script>
 import { cryptoSubtitle } from '../../lib/helpers.js';
-import { getCrypto, getPlatform } from '../../lib/store.js';
+import { state, getCrypto, getPlatform } from '../../lib/store.js';
+import { withMinDelay, randomDelay } from '../../lib/delay.js';
+import { lookupMoneroTx } from '../../lib/monero.js';
+import { acceptXmrTransaction, initXmrWallet } from '../../lib/xmr-wallet.js';
 
 import CsButton from '../../components/CsButton.vue';
 import CsFormGroup from '../../components/CsForm/CsFormGroup.vue';
 import CsFormInput from '../../components/CsForm/CsFormInput.vue';
 import CsTransactionStatus from '../../components/CsTransactionStatus.vue';
 import MainLayout from '../../layouts/MainLayout.vue';
-import { withMinDelay, randomDelay } from '../../lib/delay.js';
-import { lookupMoneroTx } from '../../lib/monero.js';
 
 export default {
   components: {
@@ -40,6 +41,14 @@ export default {
       if (!this.crypto) return '';
       return cryptoSubtitle({ crypto: this.crypto, platform: this.platform });
     },
+    isRealXmr() {
+      return state.realXmr && this.cryptoId === 'monero@monero';
+    },
+  },
+  mounted() {
+    if (this.isRealXmr) {
+      initXmrWallet().catch(() => {});
+    }
   },
   methods: {
     back() {
@@ -59,6 +68,11 @@ export default {
       }
       this.isLoading = true;
       try {
+        if (this.isRealXmr) {
+          await acceptXmrTransaction(txid);
+          this.accepted = true;
+          return;
+        }
         if (this.cryptoId === 'monero@monero') {
           await withMinDelay(lookupMoneroTx(txid), 1500);
         } else {
@@ -66,7 +80,20 @@ export default {
         }
         this.accepted = true;
       } catch (err) {
-        if (err.code === 'NOT_FOUND') {
+        if (this.isRealXmr) {
+          if (err.name === 'InvalidTransactionIDError') {
+            this.error = this.$t('Invalid transaction ID');
+          } else if (err.name === 'TransactionAlreadyAddedError') {
+            this.error = this.$t('Transaction has already been accepted');
+          } else if (err.name === 'UnknownTransactionError') {
+            this.error = this.$t('Transaction not found or has less than 10 confirmations. Please wait 20 minutes and try again.');
+          } else if (err.name === 'NotYourTransactionError') {
+            this.error = this.$t("Not your transaction. It can't be accepted.");
+          } else {
+            console.error(err);
+            this.error = this.$t('Something went wrong');
+          }
+        } else if (err.code === 'NOT_FOUND') {
           this.error = this.$t('Transaction not found or has less than 10 confirmations. Please wait 20 minutes and try again.');
         } else if (err.code === 'INVALID') {
           this.error = this.$t('Invalid transaction ID');

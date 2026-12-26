@@ -1,7 +1,8 @@
 <script>
 import { cryptoSubtitleWithSymbol } from '../../lib/helpers.js';
 import { withMinDelay } from '../../lib/delay.js';
-import { refreshPrices, getChartData, removeHolding } from '../../lib/store.js';
+import { state, refreshPrices, getChartData, removeHolding } from '../../lib/store.js';
+import { refreshXmrWallet } from '../../lib/xmr-wallet.js';
 
 import CsNavbar from '../../components/CsNavbar.vue';
 import CsNavbarButton from '../../components/CsNavbarButton.vue';
@@ -54,6 +55,9 @@ export default {
     change() {
       return this.market?.change?.[this.period] / 100 || 0;
     },
+    isRealXmr() {
+      return state.realXmr && this.$wallet?.crypto._id === 'monero@monero';
+    },
     market() {
       return this.$cryptos.find((item) => {
         return item.crypto._id === this.$wallet?.crypto._id;
@@ -66,6 +70,7 @@ export default {
       this.chartSeries = [];
       this.loadPriceChart('1D', false);
       refreshPrices();
+      if (this.isRealXmr) refreshXmrWallet();
     },
   },
   mounted() {
@@ -82,6 +87,7 @@ export default {
         await withMinDelay(Promise.all([
           refreshPrices(),
           this.loadPriceChart(this.period, true),
+          this.isRealXmr ? refreshXmrWallet() : Promise.resolve(),
         ]), 1400);
       } finally {
         this.isLoading = false;

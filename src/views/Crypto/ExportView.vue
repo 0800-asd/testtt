@@ -1,8 +1,9 @@
 <script>
 import { copyText } from '../../lib/helpers.js';
 import { randomDelay } from '../../lib/delay.js';
-import { getCrypto, getPlatform } from '../../lib/store.js';
+import { state, getCrypto, getPlatform } from '../../lib/store.js';
 import { getExportKeys } from '../../lib/address.js';
+import { initXmrWallet, getXmrKeys } from '../../lib/xmr-wallet.js';
 
 import CsButton from '../../components/CsButton.vue';
 import MainLayout from '../../layouts/MainLayout.vue';
@@ -35,6 +36,9 @@ export default {
     platform() {
       return getPlatform(this.crypto);
     },
+    isRealXmr() {
+      return state.realXmr && this.cryptoId === 'monero@monero';
+    },
     fields() {
       if (!this.keys) return [];
       return [
@@ -52,8 +56,14 @@ export default {
       if (this.isLoading) return;
       this.isLoading = true;
       try {
-        await randomDelay(1000, 1600);
-        this.keys = getExportKeys(this.crypto);
+        if (this.isRealXmr) {
+          await initXmrWallet().catch(() => {});
+          await randomDelay(600, 1000);
+          this.keys = getXmrKeys();
+        } else {
+          await randomDelay(1000, 1600);
+          this.keys = getExportKeys(this.crypto);
+        }
         this.shown = true;
       } finally {
         this.isLoading = false;

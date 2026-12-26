@@ -1,8 +1,9 @@
 <script>
 import QRCode from 'qrcode-svg';
 import { cryptoSubtitle, copyText, safeOpen } from '../../lib/helpers.js';
-import { getCrypto, getPlatform } from '../../lib/store.js';
+import { state, getCrypto, getPlatform } from '../../lib/store.js';
 import { getAddressTypes, getReceiveAddress } from '../../lib/address.js';
+import { xmr, initXmrWallet } from '../../lib/xmr-wallet.js';
 
 import CsButton from '../../components/CsButton.vue';
 import CsButtonGroup from '../../components/CsButtonGroup.vue';
@@ -58,10 +59,16 @@ export default {
     isAddressTypesSupported() {
       return this.addressTypes.length > 1;
     },
+    isRealXmr() {
+      return state.realXmr && this.cryptoId === 'monero@monero';
+    },
     addressType() {
       return this.addressTypes[this.addressTypeIndex] || this.addressTypes[0];
     },
     address() {
+      if (this.isRealXmr) {
+        return this.addressType.value === 'subaddress' ? xmr.subaddress : xmr.address;
+      }
       return getReceiveAddress(this.cryptoId, this.addressType.value);
     },
     addressLabel() {
@@ -78,6 +85,11 @@ export default {
       });
       return qrcode.svg();
     },
+  },
+  mounted() {
+    if (this.isRealXmr) {
+      initXmrWallet().catch(() => {});
+    }
   },
   methods: {
     prevAddressType() {

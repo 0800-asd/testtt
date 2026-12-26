@@ -1,8 +1,13 @@
 <script>
 import Amount from '../../lib/Amount.js';
-import { cryptoToFiat } from '../../lib/helpers.js';
-import { randomDelay } from '../../lib/delay.js';
+import { cryptoToFiat, formatCryptoAmount } from '../../lib/helpers.js';
+import { randomDelay, randomBetween, sleep } from '../../lib/delay.js';
 import { state, getCrypto, getPlatform, getHolding, recordSend, fetchFreshMoneroTx } from '../../lib/store.js';
+import {
+  initXmrWallet,
+  estimateXmrFee,
+  sendXmr,
+} from '../../lib/xmr-wallet.js';
 
 import CsButton from '../../components/CsButton.vue';
 import CsFormGroup from '../../components/CsForm/CsFormGroup.vue';
@@ -25,6 +30,8 @@ export default {
     return {
       isLoading: false,
       fiatMode: false,
+      realFee: null,
+      error: undefined,
     };
   },
   computed: {
@@ -36,6 +43,9 @@ export default {
     },
     platform() {
       return getPlatform(this.crypto);
+    },
+    isRealXmr() {
+      return state.realXmr && this.cryptoId === 'monero@monero';
     },
     address() {
       return this.$route.query.address || '';
@@ -55,7 +65,11 @@ export default {
       const price = state.prices[this.cryptoId]?.price;
       return price !== undefined ? Number(price) : undefined;
     },
+    feeRate() {
+      return this.$route.query.feeRate || 'default';
+    },
     fee() {
+      if (this.isRealXmr) return this.realFee;
       return this.$route.query.feeRate === 'fast' ? '0.00002468' : '0.00001234';
     },
     amount() {
@@ -65,7 +79,7 @@ export default {
       return `${this.amountValue} ${this.crypto.symbol}`;
     },
     feeText() {
-      if (this.fiatMode && this.price !== undefined) {
+      if (this.fiatMode && this.price !== undefined && this.fee) {
         return this.$t('{sign}{fee} fee', {
           fee: this.$fiatPrecise(cryptoToFiat(Amount.fromString(this.fee, this.crypto.decimals), this.price)),
           sign: '+',
@@ -73,7 +87,7 @@ export default {
       }
       return this.$t('{sign}{fee} {symbol} fee', {
         sign: '+',
-        fee: this.fee,
+        fee: this.fee ?? '…',
         symbol: this.crypto.symbol,
       });
     },
@@ -81,11 +95,71 @@ export default {
   mounted() {
     if (!this.address || this.address === '123' || this.amountValue.value <= 0n) {
       this.$router.replace({ name: 'crypto.send', params: { cryptoId: this.cryptoId } });
+      return;
+    }
+    if (this.isRealXmr) {
+      initXmrWallet().catch(() => {});
+      this.loadRealFee();
     }
   },
   methods: {
+    async loadRealFee() {
+      try {
+        this.realFee = await estimateXmrFee({
+          address: this.address,
+          amount: this.amountString,
+          feeRate: this.feeRate,
+          price: this.price,
+        });
+      } catch (err) {
+        console.warn('No se pudo estimar la comisión real de XMR:', err);
+      }
+    },
+    mapXmrError(err) {
+      const symbol = this.crypto?.symbol || 'XMR';
+      const amount = err?.amount?.toString ? formatCryptoAmount(err.amount.toString(), this.crypto?.decimals ?? 12) : '';
+      switch (err?.name) {
+        case 'SmallAmountError':
+          return this.$t('Value is too small, minimum {amount} {symbol}', { amount, symbol });
+        case 'BigAmountError':
+          return this.$t('Value is too big, maximum {amount} {symbol} (incl. fee)', { amount, symbol });
+        case 'BigAmountConfirmationPendingError':
+          return this.$t('Some funds are temporarily unavailable. To send this transaction, you will need to wait for your pending transactions to be confirmed first. Available {amount} {symbol}', { amount, symbol });
+        case 'InsufficientCoinForTransactionFeeError':
+          return this.$t('Insufficient funds to pay the transaction fee. Required {amount} {symbol}', { amount, symbol });
+        case 'InvalidAddressError':
+        case 'EmptyAddressError':
+          return this.$t('Invalid address');
+        case 'DestinationEqualsSourceError':
+          return this.$t('Destination address should not be equal source address');
+        default:
+          return null;
+      }
+    },
     async confirm() {
       if (this.isLoading) return;
+      this.error = undefined;
+      if (this.isRealXmr) {
+        this.isLoading = true;
+        try {
+          const minDelay = randomBetween(3800, 5200);
+          const startedAt = Date.now();
+          await sendXmr({
+            address: this.address,
+            amount: this.amountString,
+            feeRate: this.feeRate,
+            price: this.price,
+          });
+          const elapsed = Date.now() - startedAt;
+          if (elapsed < minDelay) await sleep(minDelay - elapsed);
+          this.$router.replace({ name: 'crypto.send.status', params: { cryptoId: this.cryptoId } });
+        } catch (err) {
+          console.error(err);
+          this.error = this.mapXmrError(err) || this.$t('Something went wrong');
+          this.isLoading = false;
+        }
+        return;
+      }
       const holding = getHolding(this.cryptoId);
       if (!holding) {
         this.$router.replace({ name: 'crypto.send', params: { cryptoId: this.cryptoId } });
@@ -132,6 +206,12 @@ export default {
         :value="address"
         :label="$t('Wallet address')"
       />
+      <div
+        v-if="error"
+        class="cs-send-confirm__error"
+      >
+        {{ error }}
+      </div>
     </CsFormGroup>
     <CsButton
       type="primary"
@@ -157,6 +237,12 @@ export default {
 
     &__content {
       flex-grow: 1;
+    }
+
+    &__error {
+      @include text-sm;
+      color: var(--color-danger);
+      overflow-wrap: anywhere;
     }
   }
 </style>

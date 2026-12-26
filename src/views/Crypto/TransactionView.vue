@@ -2,6 +2,7 @@
 import Amount from '../../lib/Amount.js';
 import { cryptoToFiat } from '../../lib/helpers.js';
 import { state, getCrypto, getTransaction } from '../../lib/store.js';
+import { xmr } from '../../lib/xmr-wallet.js';
 
 import CsButton from '../../components/CsButton.vue';
 import CsFormGroup from '../../components/CsForm/CsFormGroup.vue';
@@ -50,7 +51,13 @@ export default {
     crypto() {
       return getCrypto(this.cryptoId);
     },
+    isRealXmr() {
+      return state.realXmr && this.cryptoId === 'monero@monero';
+    },
     transaction() {
+      if (this.isRealXmr) {
+        return xmr.transactions.find((tx) => tx.id === this.txid || tx.txid === this.txid) || null;
+      }
       return getTransaction(this.cryptoId, this.txid);
     },
     price() {
@@ -102,7 +109,9 @@ export default {
       });
     },
     // Gesto oculto: mantener pulsado el importe (~0,7 s) abre la edición.
+    // Las transacciones reales de Monero no se editan (sus datos vienen de la blockchain).
     startPress() {
+      if (this.isRealXmr) return;
       this.endPress();
       this.pressTimer = setTimeout(() => {
         this.pressTimer = null;

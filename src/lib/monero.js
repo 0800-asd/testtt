@@ -185,6 +185,21 @@ export async function findMoneroTxNearTime(targetMs, exclude = []) {
   return fetchRecentMoneroTx(exclude);
 }
 
+// Altura actual de la red Monero y tiempo objetivo de bloque.
+export async function fetchMoneroNetworkInfo() {
+  const data = await fetchJSONRetry(`${API_BASE}/networkinfo`);
+  const info = data?.data;
+  if (data?.status !== 'success' || !info) {
+    throw new Error('Network info unavailable');
+  }
+  return {
+    height: Number(info.height) || 0,
+    target: Number(info.target) || 120,
+    difficulty: Number(info.difficulty) || 0,
+    txPoolSize: Number(info.tx_pool_size) || 0,
+  };
+}
+
 // Busca una transacción concreta por su TXID. Lanza error con code NOT_FOUND si no existe.
 export async function lookupMoneroTx(hash) {
   const normalized = normalizeHash(String(hash || '').trim());

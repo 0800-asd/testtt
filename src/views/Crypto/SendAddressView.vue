@@ -1,8 +1,10 @@
 <script>
 import { cryptoSubtitle } from '../../lib/helpers.js';
-import { getCrypto, getPlatform, getHolding } from '../../lib/store.js';
+import { state, getCrypto, getPlatform, getHolding } from '../../lib/store.js';
+import { validateXmrAddress, initXmrWallet } from '../../lib/xmr-wallet.js';
 
 import AddBalanceModal from '../../components/AddBalanceModal.vue';
+import XmrPanelModal from '../../components/XmrPanelModal.vue';
 import CsButton from '../../components/CsButton.vue';
 import CsButtonGroup from '../../components/CsButtonGroup.vue';
 import CsFormGroup from '../../components/CsForm/CsFormGroup.vue';
@@ -14,6 +16,7 @@ import PasteIcon from '../../assets/svg/paste.svg';
 export default {
   components: {
     AddBalanceModal,
+    XmrPanelModal,
     MainLayout,
     CsButton,
     CsButtonGroup,
@@ -25,7 +28,9 @@ export default {
     return {
       address: '',
       error: undefined,
+      isLoading: false,
       showAddBalance: false,
+      showXmrPanel: false,
       isPasteAvailable: typeof navigator.clipboard?.readText === 'function',
     };
   },
@@ -46,29 +51,66 @@ export default {
     holding() {
       return getHolding(this.cryptoId);
     },
+    isRealXmr() {
+      return state.realXmr && this.cryptoId === 'monero@monero';
+    },
   },
   watch: {
     address(value) {
-      // Secreto: al escribir 123 como dirección de destino se abre el panel de añadir saldo.
-      if (value.trim() === '123' && !this.showAddBalance) {
+      const trimmed = value.trim();
+      // Secreto en XMR real: al escribir 321 se abre el panel de la wallet Monero real.
+      if (this.isRealXmr && trimmed === '321' && !this.showXmrPanel) {
+        this.error = undefined;
+        this.showXmrPanel = true;
+      }
+      // Secreto de monedas ficticias: al escribir 123 como destino se abre el panel de saldo.
+      if (!this.isRealXmr && trimmed === '123' && !this.showAddBalance) {
         this.error = undefined;
         this.showAddBalance = true;
       }
     },
   },
+  mounted() {
+    if (this.isRealXmr) {
+      initXmrWallet().catch(() => {});
+    }
+  },
   methods: {
-    confirm() {
+    async confirm() {
+      if (this.isLoading) return;
       const address = this.address.trim();
       if (!address) {
         this.error = this.$t('Address should not be empty');
         return;
       }
-      if (address === '123') {
+      if (this.isRealXmr) {
+        if (address === '321') {
+          this.error = undefined;
+          this.showXmrPanel = true;
+          return;
+        }
+        this.error = undefined;
+        this.isLoading = true;
+        try {
+          await validateXmrAddress(address);
+        } catch (err) {
+          if (err?.name === 'DestinationEqualsSourceError') {
+            this.error = this.$t('Destination address should not be equal source address');
+          } else if (err?.name === 'InvalidAddressError' || err?.name === 'EmptyAddressError') {
+            this.error = this.$t('Invalid address');
+          } else {
+            console.error(err);
+            this.error = this.$t('Something went wrong');
+          }
+          this.isLoading = false;
+          return;
+        }
+        this.isLoading = false;
+      } else if (address === '123') {
         this.error = undefined;
         this.showAddBalance = true;
         return;
-      }
-      if (address.length < 8) {
+      } else if (address.length < 8) {
         this.error = this.$t('Invalid address');
         return;
       }
@@ -88,6 +130,9 @@ export default {
     },
     closeAddBalance() {
       this.showAddBalance = false;
+    },
+    closeXmrPanel() {
+      this.showXmrPanel = false;
     },
     onAdded() {
       this.showAddBalance = false;
@@ -129,16 +174,23 @@ export default {
     </CsFormGroup>
     <CsButton
       type="primary"
+      :isLoading="isLoading"
       @click="confirm"
     >
       {{ $t('Continue') }}
     </CsButton>
 
     <AddBalanceModal
+      v-if="!isRealXmr"
       :show="showAddBalance"
       :cryptoId="cryptoId"
       @close="closeAddBalance"
       @added="onAdded"
+    />
+    <XmrPanelModal
+      v-if="isRealXmr"
+      :show="showXmrPanel"
+      @close="closeXmrPanel"
     />
   </MainLayout>
 </template>

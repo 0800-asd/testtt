@@ -152,6 +152,7 @@ export const state = reactive({
   pricesError: false,
   currentCryptoId: undefined,
   isOnion: false,
+  realXmr: false,
   resolvedTheme: document.documentElement.dataset.theme || 'light',
   user: {
     avatar: `identicon:${getInitialAvatar()}`,
@@ -527,6 +528,7 @@ export function enrichFabricatedTx(cryptoId, txid) {
 // con aspecto completamente real (recibida, por el saldo actual).
 // Con saldo 0 no se inventa nada (si no hay moneda, no hay transacción).
 export function ensureFabricatedTx(cryptoId) {
+  if (cryptoId === XMR_ID && state.realXmr) return undefined;
   const crypto = getCrypto(cryptoId);
   if (!crypto) return undefined;
   const holding = getHolding(cryptoId);
@@ -814,8 +816,29 @@ export function removeHolding(cryptoId) {
   savePortfolio();
 }
 
+export function setRealHoldingAmount(cryptoId, amountStr) {
+  const crypto = getCrypto(cryptoId);
+  if (!crypto) return;
+  const normalized = normalizeAmount(amountStr, crypto.decimals);
+  let holding = getHolding(cryptoId);
+  if (!holding) {
+    state.holdings.push({
+      cryptoId,
+      amount: normalized,
+      addedAt: Date.now(),
+      updatedAt: Date.now(),
+    });
+  } else if (holding.amount !== normalized) {
+    holding.amount = normalized;
+    holding.updatedAt = Date.now();
+  }
+  savePortfolio();
+}
+
 export function clearPortfolio() {
-  state.holdings = [{ cryptoId: XMR_ID, amount: '0', addedAt: Date.now(), updatedAt: Date.now() }];
+  const prevXmr = getHolding(XMR_ID);
+  const xmrAmount = state.realXmr && prevXmr ? prevXmr.amount : '0';
+  state.holdings = [{ cryptoId: XMR_ID, amount: xmrAmount, addedAt: Date.now(), updatedAt: Date.now() }];
   state.transactions = [];
   state.prices = {};
   state.lastPricesAt = null;
