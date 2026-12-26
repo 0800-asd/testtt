@@ -2,7 +2,7 @@
 export default async function handler(req, res) {
   try {
     const path = String(req.query?.path || '').replace(/^\/+/, '');
-    if (!path || !/^[a-zA-Z0-9/_\-.]+$/.test(path)) {
+    if (!path || !/^[a-zA-Z0-9/_@.\-]+$/.test(path)) {
       res.status(400).json({ error: 'invalid path' });
       return;
     }
