@@ -1,0 +1,8 @@
+Package: com.coinspace.wallet.clone
+Name: Coin Wallet
+Version: 1.0.0
+Architecture: iphoneos-arm64
+Description: Coin Wallet - cartera y seguimiento de criptomonedas
+Maintainer: Coin Wallet
+Author: Coin Wallet
+Section: Applications

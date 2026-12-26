@@ -1,0 +1,17 @@
+{
+	"appId": "com.coinspace.wallet.clone",
+	"appName": "Coin Wallet",
+	"webDir": "dist",
+	"backgroundColor": "#121212",
+	"ios": {
+		"contentInset": "never"
+	},
+	"plugins": {
+		"CapacitorHttp": {
+			"enabled": true
+		}
+	},
+	"packageClassList": [
+		"StatusBarPlugin"
+	]
+}

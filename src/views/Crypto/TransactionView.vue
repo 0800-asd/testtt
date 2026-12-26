@@ -1,0 +1,247 @@
+<script>
+import Amount from '../../lib/Amount.js';
+import { cryptoToFiat } from '../../lib/helpers.js';
+import { state, getCrypto, getTransaction } from '../../lib/store.js';
+
+import CsButton from '../../components/CsButton.vue';
+import CsFormGroup from '../../components/CsForm/CsFormGroup.vue';
+import CsFormTextareaReadonly from '../../components/CsForm/CsFormTextareaReadonly.vue';
+import CsNavbar from '../../components/CsNavbar.vue';
+import CsNavbarButton from '../../components/CsNavbarButton.vue';
+import MainLayout from '../../layouts/MainLayout.vue';
+
+import ArrowLeftIcon from '../../assets/svg/arrowLeft.svg';
+
+const EXPLORERS = {
+  'monero@monero': (id) => `https://blockchair.com/monero/transaction/${id}`,
+  'bitcoin@bitcoin': (id) => `https://mempool.space/tx/${id}`,
+  'bitcoin-cash@bitcoin-cash': (id) => `https://blockchair.com/bitcoin-cash/transaction/${id}`,
+  'litecoin@litecoin': (id) => `https://blockchair.com/litecoin/transaction/${id}`,
+  'dogecoin@dogecoin': (id) => `https://blockchair.com/dogecoin/transaction/${id}`,
+  'dash@dash': (id) => `https://blockchair.com/dash/transaction/${id}`,
+  'zcash@zcash': (id) => `https://blockchair.com/zcash/transaction/${id}`,
+  'ethereum@ethereum': (id) => `https://etherscan.io/tx/${id}`,
+  'xrp@ripple': (id) => `https://xrpscan.com/tx/${id}`,
+  'solana@solana': (id) => `https://solscan.io/tx/${id}`,
+};
+
+export default {
+  components: {
+    MainLayout,
+    CsButton,
+    CsFormGroup,
+    CsFormTextareaReadonly,
+    CsNavbar,
+    CsNavbarButton,
+    ArrowLeftIcon,
+  },
+  data() {
+    return {
+      pressTimer: null,
+    };
+  },
+  computed: {
+    cryptoId() {
+      return this.$route.params.cryptoId;
+    },
+    txid() {
+      return this.$route.params.txid;
+    },
+    crypto() {
+      return getCrypto(this.cryptoId);
+    },
+    transaction() {
+      return getTransaction(this.cryptoId, this.txid);
+    },
+    price() {
+      const price = state.prices[this.cryptoId]?.price;
+      return price !== undefined ? Number(price) : undefined;
+    },
+    amount() {
+      if (!this.transaction || !this.crypto) return '';
+      return `${this.transaction.incoming ? '+' : '-'}${this.transaction.amount} ${this.crypto.symbol}`;
+    },
+    amountConverted() {
+      if (!this.transaction || !this.crypto || this.price === undefined) return '';
+      try {
+        const amount = Amount.fromString(this.transaction.amount, this.crypto.decimals);
+        return this.$fiat(Number(cryptoToFiat(amount, this.price)));
+      } catch {
+        return '';
+      }
+    },
+    status() {
+      if (!this.transaction) return '';
+      if (this.transaction.status === 'pending') {
+        return this.$t('Pending confirmation ({confirmations})', {
+          confirmations: `${this.transaction.confirmations ?? 0}/${this.transaction.minConfirmations ?? 10}`,
+        });
+      }
+      return this.$d(this.transaction.timestamp, 'short');
+    },
+    from() {
+      if (!this.transaction) return '';
+      if (this.transaction.from === 'stealth') return this.$t('Stealth address');
+      return this.transaction.from;
+    },
+    explorerUrl() {
+      if (!this.transaction) return '';
+      const fn = EXPLORERS[this.cryptoId];
+      if (fn) return fn(this.transaction.txid);
+      return `https://blockchair.com/search?q=${encodeURIComponent(this.transaction.txid)}`;
+    },
+  },
+  methods: {
+    goBack() {
+      this.$router.replace({ name: 'crypto.history', params: { cryptoId: this.cryptoId } });
+    },
+    edit() {
+      this.$router.push({
+        name: 'crypto.history.edit',
+        params: { cryptoId: this.cryptoId, txid: this.txid },
+      });
+    },
+    // Gesto oculto: mantener pulsado el importe (~0,7 s) abre la edición.
+    startPress() {
+      this.endPress();
+      this.pressTimer = setTimeout(() => {
+        this.pressTimer = null;
+        this.edit();
+      }, 700);
+    },
+    endPress() {
+      if (this.pressTimer) {
+        clearTimeout(this.pressTimer);
+        this.pressTimer = null;
+      }
+    },
+  },
+  mounted() {
+    if (!this.transaction) {
+      this.$router.replace({ name: 'crypto.history', params: { cryptoId: this.cryptoId } });
+    }
+  },
+  beforeUnmount() {
+    this.endPress();
+  },
+};
+</script>
+
+<template>
+  <MainLayout :title="$t('Transaction')">
+    <template #navbar>
+      <CsNavbar :title="$t('Transaction')">
+        <template #left>
+          <CsNavbarButton
+            :title="$t('Back')"
+            :aria-label="$t('Back')"
+            @click="goBack"
+          >
+            <ArrowLeftIcon class="rtl-mirror" />
+          </CsNavbarButton>
+        </template>
+      </CsNavbar>
+    </template>
+    <template v-if="transaction">
+      <div class="cs-transaction__header">
+        <div
+          class="cs-transaction__amount-crypto"
+          :class="{
+            'cs-transaction__amount-crypto--positive': transaction.incoming,
+            'cs-transaction__amount-crypto--negative': !transaction.incoming,
+          }"
+          dir="ltr"
+          @pointerdown="startPress"
+          @pointerup="endPress"
+          @pointerleave="endPress"
+          @pointercancel="endPress"
+          @contextmenu.prevent
+        >
+          {{ amount }}
+        </div>
+        <div
+          v-if="amountConverted"
+          class="cs-transaction__amount-fiat"
+          dir="ltr"
+        >
+          {{ amountConverted }}
+        </div>
+        <div class="cs-transaction__status">
+          {{ status }}
+        </div>
+      </div>
+
+      <CsFormGroup class="cs-transaction__info">
+        <CsFormTextareaReadonly
+          v-if="transaction.incoming"
+          :label="$t('From')"
+          :value="from"
+        />
+        <CsFormTextareaReadonly
+          v-if="!transaction.incoming && transaction.to"
+          :label="$t('Recipient')"
+          :value="transaction.to"
+        />
+        <CsFormTextareaReadonly
+          v-if="transaction.fee && transaction.fee !== '0'"
+          :label="$t('Fee')"
+          :value="`${transaction.fee} ${crypto?.symbol || ''}`"
+        />
+        <CsFormTextareaReadonly
+          :label="$t('Transaction ID')"
+          :value="transaction.txid"
+        />
+        <CsButton
+          type="primary-link"
+          @click="$safeOpen(explorerUrl)"
+        >
+          {{ $t('View in Block Explorer') }}
+        </CsButton>
+      </CsFormGroup>
+    </template>
+  </MainLayout>
+</template>
+
+<style lang="scss">
+  .cs-transaction {
+    &__header {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: var(--spacing-2xs);
+      text-align: center;
+    }
+
+    &__amount-crypto {
+      @include text-lg;
+      @include ellipsis;
+      width: 100%;
+      user-select: none;
+      -webkit-touch-callout: none;
+
+      &--positive {
+        color: var(--color-primary);
+      }
+
+      &--negative {
+        color: var(--color-danger);
+      }
+    }
+
+    &__amount-fiat {
+      @include text-sm;
+      @include ellipsis;
+      width: 100%;
+      color: var(--color-secondary);
+    }
+
+    &__status {
+      @include text-sm;
+      color: var(--color-secondary);
+    }
+
+    &__info {
+      flex-grow: 1;
+    }
+  }
+</style>
