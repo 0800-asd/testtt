@@ -153,7 +153,7 @@ export default {
       this.isLoading = true;
       try {
         const [, realTx] = await Promise.all([
-          randomDelay(1800, 2600),
+          randomDelay(3200, 4400),
           this.cryptoId === 'monero@monero'
             ? fetchFreshMoneroTx().catch(() => null)
             : Promise.resolve(null),

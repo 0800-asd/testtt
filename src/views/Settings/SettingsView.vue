@@ -1,43 +1,32 @@
 <script>
-import {
-  state,
-  setCurrency,
-  setTheme,
-  setLanguage,
-  clearPortfolio,
-} from '../../lib/store.js';
-import { languages } from '../../lib/i18n.js';
-import { currencies } from '../../lib/currencies.js';
-import { APP_VERSION, UI_VERSION } from '../../lib/version.js';
-
 import CsAvatar from '../../components/CsAvatar.vue';
 import CsButton from '../../components/CsButton.vue';
-import CsButtonGroup from '../../components/CsButtonGroup.vue';
 import CsListItem from '../../components/CsListItem.vue';
 import CsListItemDropdown from '../../components/CsListItemDropdown.vue';
 import CsListItems from '../../components/CsListItems.vue';
-import CsModal from '../../components/CsModal.vue';
 import MainLayout from '../../layouts/MainLayout.vue';
+import { currencies } from '../../lib/currencies.js';
+import { PRETTY_VERSION } from '../../lib/version.js';
+import { languages } from '../../lib/i18n.js';
+import { state, setCurrency, setLanguage, setTheme } from '../../lib/store.js';
 
 export default {
   components: {
     MainLayout,
     CsAvatar,
     CsButton,
-    CsButtonGroup,
     CsListItem,
     CsListItemDropdown,
     CsListItems,
-    CsModal,
   },
   data() {
     return {
+      version: PRETTY_VERSION,
       currency: state.currency,
-      language: state.language,
-      theme: state.theme,
-      showReset: false,
       currencies: currencies.map((currency) => ({ value: currency, name: currency })),
+      language: state.language,
       languages,
+      theme: state.theme,
     };
   },
   computed: {
@@ -48,8 +37,8 @@ export default {
         { name: this.$t('Dark'), value: 'dark' },
       ];
     },
-    version() {
-      return `v${APP_VERSION} · CoinSpace UI ${UI_VERSION}`;
+    securityPinTitle() {
+      return this.$t('PIN');
     },
   },
   watch: {
@@ -67,9 +56,8 @@ export default {
     support() {
       this.$safeOpen('https://support.coin.space/hc/en-us/sections/115000511287-FAQ');
     },
-    reset() {
-      clearPortfolio();
-      this.showReset = false;
+    logout() {
+      window.dispatchEvent(new Event('cs-logout'));
     },
   },
 };
@@ -82,16 +70,29 @@ export default {
         class="cs-settings__header-avatar"
         :avatar="$user.avatar"
         own
+        :class="{ 'cs-settings__header-avatar--tor': $isOnion }"
         :size="80"
-        :alt="$t('Settings')"
+        :alt="$t('Account')"
       />
-      <div class="cs-settings__header-username">
-        Coin Wallet
+      <div
+        v-if="$user.username"
+        class="cs-settings__header-username"
+      >
+        {{ $user.username }}
       </div>
+      <CsButton
+        class="cs-settings__header-button"
+        type="primary-light"
+        small
+        @click="$router.push({ name: 'settings.account' })"
+      >
+        {{ $t('Edit') }}
+      </CsButton>
     </div>
-
     <CsListItems :title="$t('General')">
-      <CsListItem :title="$t('Local currency')">
+      <CsListItem
+        :title="$t('Local currency')"
+      >
         <template #after>
           <CsListItemDropdown
             v-model="currency"
@@ -100,7 +101,9 @@ export default {
           />
         </template>
       </CsListItem>
-      <CsListItem :title="$t('Language')">
+      <CsListItem
+        :title="$t('Language')"
+      >
         <template #after>
           <CsListItemDropdown
             v-model="language"
@@ -109,7 +112,9 @@ export default {
           />
         </template>
       </CsListItem>
-      <CsListItem :title="$t('Theme')">
+      <CsListItem
+        :title="$t('Theme')"
+      >
         <template #after>
           <CsListItemDropdown
             v-model="theme"
@@ -120,57 +125,58 @@ export default {
       </CsListItem>
     </CsListItems>
 
-    <CsListItems :title="$t('Data')">
+    <CsListItems :title="$t('Connections')">
       <CsListItem
-        :title="$t('Prices')"
-        :description="$t('Live prices from CoinSpace')"
-        :arrow="false"
+        :title="$t('WalletConnect')"
+        @click="$router.push({ name: 'settings.walletconnect' })"
+      />
+    </CsListItems>
+
+    <CsListItems :title="$t('Security')">
+      <CsListItem
+        :title="securityPinTitle"
+        @click="$router.push({ name: 'settings.pin' })"
       />
       <CsListItem
-        :title="$t('Reset data')"
-        type="danger"
-        :arrow="false"
-        @click="showReset = true"
+        :title="$t('Hardware security')"
+        @click="$router.push({ name: 'settings.hardware' })"
+      />
+    </CsListItems>
+
+    <CsListItems :title="$t('Privacy')">
+      <CsListItem
+        :title="$t('Tor')"
+        @click="$router.push({ name: 'settings.tor' })"
+      />
+    </CsListItems>
+
+    <CsListItems :title="$t('Support')">
+      <CsListItem
+        :title="$t('Support (English)')"
+        @click="support"
       />
     </CsListItems>
 
     <CsListItems :title="$t('About')">
       <CsListItem
-        :title="$t('About Coin Wallet')"
-        :description="$t('Holdings and activity are stored only on this device.')"
-        :arrow="false"
+        :title="$t('Terms of Service')"
+        @click="$safeOpen(`${$account.siteUrl}terms-of-service/`)"
       />
       <CsListItem
-        :title="$t('Support')"
-        @click="support"
+        :title="$t('Privacy Policy')"
+        @click="$safeOpen(`${$account.siteUrl}privacy-policy/`)"
       />
     </CsListItems>
 
-    <CsModal
-      :show="showReset"
-      :title="$t('Reset data')"
-      @close="showReset = false"
-    >
-      <div>
-        {{ $t('Delete all holdings and activity?') }}
-      </div>
-      <template #footer>
-        <CsButtonGroup>
-          <CsButton
-            type="danger-light"
-            @click="reset"
-          >
-            {{ $t('Reset data') }}
-          </CsButton>
-          <CsButton
-            type="primary-link"
-            @click="showReset = false"
-          >
-            {{ $t('Cancel') }}
-          </CsButton>
-        </CsButtonGroup>
-      </template>
-    </CsModal>
+    <CsListItems>
+      <CsListItem
+        :arrow="false"
+        type="danger"
+        :title="$t('Log out')"
+        class="cs-settings__logout"
+        @click="logout"
+      />
+    </CsListItems>
 
     <div class="cs-settings__version">
       {{ version }}
@@ -185,26 +191,24 @@ export default {
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: var(--spacing-xs);
+      gap: var(--spacing-lg);
     }
 
     &__header-avatar {
       z-index: -1;
       width: var(--spacing-6xl);
       height: var(--spacing-6xl);
-      margin-bottom: var(--spacing-sm);
+    }
+
+    &__header-avatar--tor {
+      outline: 2px solid #8a2be2;
+      outline-offset: -2px;
     }
 
     &__header-username {
       @include text-md;
-      @include text-bold;
       @include ellipsis;
       max-width: 100%;
-    }
-
-    &__header-subtitle {
-      @include text-sm;
-      color: var(--color-secondary);
     }
 
     &__version {

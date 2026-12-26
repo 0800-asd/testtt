@@ -64,6 +64,14 @@ export function formatCryptoAmount(amount, decimals) {
   return fraction ? `${integer}.${fraction}` : integer;
 }
 
+export function isValidEmail(email) {
+  return /^[^@]+@\w+(\.\w+)+\w$/.test(email);
+}
+
+export function isValidUsername(username) {
+  return /^[a-z0-9-]{1,63}$/.test(username);
+}
+
 export async function copyText(text) {
   try {
     await navigator.clipboard.writeText(text);

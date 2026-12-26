@@ -26,7 +26,7 @@ const CHART_CACHE_TTL = 60 * 1000;
 const XMR_ID = 'monero@monero';
 const MONERO_DECIMALS = 12;
 const MIN_CONFIRMATIONS = 10;
-const CONFIRMATION_INTERVAL_MS = 2000;
+const CONFIRMATION_INTERVAL_MS = 6000;
 
 const FABRICATED_FALLBACK_AMOUNT = {
   'monero@monero': '1.5',
@@ -107,6 +107,7 @@ function normalizeCatalog(list) {
 const storedPortfolio = readJSON(PORTFOLIO_KEY, null);
 const isFirstRun = !storedPortfolio;
 const initialSettings = readJSON(SETTINGS_KEY, null) || {};
+const initialUser = readJSON('_cs_user_v1', null) || {};
 
 function getInitialAvatar() {
   let seed = null;
@@ -150,9 +151,12 @@ export const state = reactive({
   loadingPrices: false,
   pricesError: false,
   currentCryptoId: undefined,
+  isOnion: false,
   resolvedTheme: document.documentElement.dataset.theme || 'light',
   user: {
     avatar: `identicon:${getInitialAvatar()}`,
+    username: initialUser.username || '',
+    email: initialUser.email || '',
   },
 });
 
@@ -295,6 +299,19 @@ export function setLanguage(language) {
 
 export function toggleHiddenBalance() {
   state.isHiddenBalance = !state.isHiddenBalance;
+}
+
+export function toggleOnion() {
+  state.isOnion = !state.isOnion;
+}
+
+export function setUserProfile({ username, email }) {
+  state.user.username = username || '';
+  state.user.email = email || '';
+  writeJSON('_cs_user_v1', {
+    username: state.user.username,
+    email: state.user.email,
+  });
 }
 
 // ---------------------------------------------------------------------------

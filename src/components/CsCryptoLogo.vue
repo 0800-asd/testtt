@@ -28,15 +28,25 @@ export default {
     };
   },
   computed: {
-    isLocalLogo() {
-      return localLogos.includes(this.crypto.logo);
+    theme() {
+      return this.$resolvedTheme === 'dark' ? 'dark' : 'light';
     },
     cryptoLogoSrc() {
-      const theme = this.$resolvedTheme === 'dark' ? 'dark' : 'light';
-      if (this.isLocalLogo) {
-        return `./logos/${theme}/${this.crypto.logo}`;
+      return this.logoSrc(this.crypto.logo);
+    },
+  },
+  methods: {
+    // Logos oficiales de CoinSpace: primero locales (todas las monedas soportadas y
+    // tokens principales); el resto a través de /api/logo en Vercel para evitar CORS/bloqueos.
+    logoSrc(logo) {
+      if (!logo) return '';
+      if (localLogos.includes(logo)) {
+        return `./logos/${this.theme}/${logo}`;
       }
-      return `${this.baseUrl}logo${theme === 'dark' ? '-dark' : ''}/${this.crypto.logo}?ver=${this.version}`;
+      if (location.protocol === 'https:' || location.protocol === 'http:') {
+        return `./api/logo?file=${encodeURIComponent(logo)}&theme=${this.theme}`;
+      }
+      return `${this.baseUrl}logo${this.theme === 'dark' ? '-dark' : ''}/${logo}?ver=${this.version}`;
     },
   },
 };
@@ -65,7 +75,7 @@ export default {
         v-if="platform?.logo && !platformLogoError"
         loading="lazy"
         class="&__platform"
-        :src="`${baseUrl}logo${$resolvedTheme === 'dark' ? '-dark' : ''}/${platform.logo}?ver=${version}`"
+        :src="logoSrc(platform.logo)"
         :alt="platform.name"
         @error="platformLogoError = true"
       >

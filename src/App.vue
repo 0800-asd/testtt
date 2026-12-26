@@ -2,12 +2,24 @@
 import { RouterView } from 'vue-router';
 import { watch } from 'vue';
 import { Capacitor } from '@capacitor/core';
-import { state } from './lib/store.js';
+import PinGate from './components/PinGate.vue';
+import { state, clearPortfolio } from './lib/store.js';
 import { setLanguage } from './lib/i18n.js';
+import { hasPin, clearPin } from './lib/pin.js';
+
+const LOCK_AFTER_HIDDEN_MS = 30 * 1000;
 
 export default {
   components: {
     RouterView,
+    PinGate,
+  },
+  data() {
+    return {
+      locked: true,
+      pinExists: hasPin(),
+      hiddenAt: null,
+    };
   },
   created() {
     this.stopLanguageWatch = watch(() => state.language, async (language) => {
@@ -15,6 +27,8 @@ export default {
     });
   },
   async mounted() {
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
+    window.addEventListener('cs-logout', this.onLogout);
     try {
       // Carcasa nativa WKWebView (IPA sin Mac): misma clase que la app iOS de Capacitor.
       if (window.webkit?.messageHandlers?.theme) {
@@ -32,12 +46,52 @@ export default {
   },
   beforeUnmount() {
     this.stopLanguageWatch?.();
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    window.removeEventListener('cs-logout', this.onLogout);
+  },
+  methods: {
+    onVisibilityChange() {
+      if (document.visibilityState === 'hidden') {
+        this.hiddenAt = Date.now();
+      } else if (document.visibilityState === 'visible') {
+        const away = this.hiddenAt ? (Date.now() - this.hiddenAt) : 0;
+        this.hiddenAt = null;
+        if (away > LOCK_AFTER_HIDDEN_MS && hasPin() && !this.locked) {
+          this.lock();
+        }
+      }
+    },
+    lock() {
+      this.pinExists = hasPin();
+      this.locked = true;
+    },
+    onUnlocked() {
+      this.pinExists = true;
+      this.locked = false;
+    },
+    onLogout() {
+      clearPin();
+      clearPortfolio();
+      this.pinExists = false;
+      this.locked = true;
+      try {
+        if (this.$route?.name !== 'home') {
+          this.$router.replace({ name: 'home' }).catch(() => {});
+        }
+      } catch {}
+    },
   },
 };
 </script>
 
 <template>
-  <RouterView />
+  <PinGate
+    v-if="locked"
+    :setup="!pinExists"
+    @unlocked="onUnlocked"
+    @logout="onLogout"
+  />
+  <RouterView v-else />
 </template>
 
 <style lang="scss">

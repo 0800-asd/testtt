@@ -17,6 +17,12 @@ import TransactionEditView from './views/Crypto/TransactionEditView.vue';
 import ExportView from './views/Crypto/ExportView.vue';
 import SwapView from './views/Crypto/SwapView.vue';
 import SettingsView from './views/Settings/SettingsView.vue';
+import SettingsAccountView from './views/Settings/SettingsAccountView.vue';
+import SettingsAccountRemoveView from './views/Settings/SettingsAccountRemoveView.vue';
+import SettingsPinView from './views/Settings/SettingsPinView.vue';
+import SettingsHardwareView from './views/Settings/SettingsHardwareView.vue';
+import SettingsTorView from './views/Settings/SettingsTorView.vue';
+import SettingsWalletConnectView from './views/Settings/SettingsWalletConnectView.vue';
 import { getCrypto, getHolding, state } from './lib/store.js';
 
 const CRYPTO_ID = ':cryptoId([A-Za-z0-9-_:]+@[a-z0-9-]+)';
@@ -35,6 +41,36 @@ const routes = [
         path: 'settings',
         name: 'settings',
         component: SettingsView,
+      },
+      {
+        path: 'settings/account',
+        name: 'settings.account',
+        component: SettingsAccountView,
+      },
+      {
+        path: 'settings/account/remove',
+        name: 'settings.account.remove',
+        component: SettingsAccountRemoveView,
+      },
+      {
+        path: 'settings/pin',
+        name: 'settings.pin',
+        component: SettingsPinView,
+      },
+      {
+        path: 'settings/hardware',
+        name: 'settings.hardware',
+        component: SettingsHardwareView,
+      },
+      {
+        path: 'settings/tor',
+        name: 'settings.tor',
+        component: SettingsTorView,
+      },
+      {
+        path: 'settings/walletconnect',
+        name: 'settings.walletconnect',
+        component: SettingsWalletConnectView,
       },
       {
         path: 'add',

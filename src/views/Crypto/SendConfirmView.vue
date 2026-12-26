@@ -95,7 +95,7 @@ export default {
       try {
         // Tiempo de espera realista + búsqueda de una TXID real para Monero.
         const [, realTx] = await Promise.all([
-          randomDelay(2200, 3200),
+          randomDelay(3800, 5200),
           this.cryptoId === 'monero@monero'
             ? fetchFreshMoneroTx().catch(() => null)
             : Promise.resolve(null),

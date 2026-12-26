@@ -55,35 +55,55 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+const INDEX_URL = new URL('./index.html', self.location.href).href;
+const ROOT_URL = new URL('./', self.location.href).href;
+
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+
+  // Navegación: red primero (para recibir actualizaciones de Vercel al instante) con
+  // tiempo máximo de 2,5 s; si falla o no hay red, se usa la copia en caché (offline).
+  if (request.mode === 'navigate') {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE);
+      const fallback = (await cache.match(request, { ignoreSearch: true }))
+        || (await cache.match(INDEX_URL, { ignoreSearch: true }))
+        || (await cache.match(ROOT_URL, { ignoreSearch: true }));
+      try {
+        const response = await Promise.race([
+          fetch(request),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 2500)),
+        ]);
+        if (response && response.ok) {
+          cache.put(request, response.clone());
+          if (url.pathname.endsWith('/') || url.pathname.endsWith('/index.html')) {
+            cache.put(INDEX_URL, response.clone());
+          }
+          return response;
+        }
+        if (fallback) return fallback;
+        return response;
+      } catch (err) {
+        if (fallback) return fallback;
+        throw err;
+      }
+    })());
+    return;
+  }
+
+  // Recursos locales: caché primero (los assets llevan hash) y se guarda lo nuevo.
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const cached = await cache.match(request, { ignoreSearch: true });
-    if (cached) {
-      // Revalida en segundo plano, pero responde siempre desde caché (offline-first).
-      fetch(request).then((response) => {
-        if (response && response.ok) return cache.put(request, response.clone());
-        return undefined;
-      }).catch(() => undefined);
-      return cached;
+    if (cached) return cached;
+    const response = await fetch(request);
+    if (response && response.ok) {
+      cache.put(request, response.clone());
     }
-    try {
-      const response = await fetch(request);
-      if (response && response.ok) {
-        cache.put(request, response.clone());
-      }
-      return response;
-    } catch (err) {
-      if (request.mode === 'navigate') {
-        const fallback = await cache.match(new URL('./index.html', self.registration.scope).href, { ignoreSearch: true });
-        if (fallback) return fallback;
-      }
-      throw err;
-    }
+    return response;
   })());
 });
 `;

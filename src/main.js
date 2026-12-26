@@ -58,7 +58,7 @@ async function main() {
   defineAppProperty(app, '$user', state.user);
   defineAppProperty(app, '$cryptos', computed(() => cryptos.value));
   defineAppProperty(app, '$isHiddenBalance', computed(() => state.isHiddenBalance));
-  defineAppProperty(app, '$isOnion', false);
+  defineAppProperty(app, '$isOnion', computed(() => state.isOnion));
   defineAppProperty(app, '$resolvedTheme', computed(() => state.resolvedTheme));
   defineAppProperty(app, '$wallet', computed(() => currentWallet.value));
   defineAppProperty(app, '$walletState', computed(() => {
