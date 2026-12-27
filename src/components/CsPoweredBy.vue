@@ -23,12 +23,12 @@ export default {
     class="&"
     @click="open"
   >
-    <span>{{ $t('Powered by') }} </span><img
+    <span>{{ $t('Powered by') + ' ' }}</span><img
       v-if="powered.logo?.[$resolvedTheme]"
       :src="powered.logo[$resolvedTheme]"
       :alt="powered.name"
       loading="lazy"
-    ><span> {{ powered.name }}</span>
+    ><span>{{ ' ' + powered.name }}</span>
   </div>
 </template>
 
