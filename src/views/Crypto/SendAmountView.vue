@@ -26,6 +26,7 @@ export default {
       amountValue: undefined,
       error: undefined,
       isLoading: false,
+      isLoadingMax: false,
     };
   },
   computed: {
@@ -58,13 +59,6 @@ export default {
     feeRate() {
       return this.$route.query.feeRate || 'default';
     },
-    availableText() {
-      if (!this.crypto || !this.holding) return '';
-      return this.$t('Available: {amount} {symbol}', {
-        amount: formatCryptoAmount(this.holding.amount, this.crypto.decimals),
-        symbol: this.crypto.symbol,
-      });
-    },
   },
   mounted() {
     if (!this.address || this.address === '123') {
@@ -78,23 +72,28 @@ export default {
   },
   methods: {
     async setMax() {
-      if (!this.crypto) return;
-      this.error = undefined;
-      if (this.isRealXmr) {
-        const minDelay = randomDelay(400, 800);
-        try {
-          const max = await maxXmrSpend({ feeRate: this.feeRate, price: this.price });
-          await minDelay;
-          this.amountValue = Amount.fromString(max, this.crypto.decimals);
-        } catch (err) {
-          console.error(err);
-          await minDelay;
-          this.error = this.$t('Something went wrong');
+      if (this.isLoadingMax || !this.crypto) return;
+      this.isLoadingMax = true;
+      try {
+        if (this.isRealXmr) {
+          const minDelay = randomDelay(400, 800);
+          try {
+            const max = await maxXmrSpend({ feeRate: this.feeRate, price: this.price });
+            await minDelay;
+            this.amountValue = Amount.fromString(max, this.crypto.decimals);
+          } catch (err) {
+            console.error(err);
+            await minDelay;
+            this.error = this.$t('Something went wrong');
+          }
+          return;
         }
-        return;
+        if (this.holding) {
+          this.amountValue = Amount.fromString(this.holding.amount, this.crypto.decimals);
+        }
+      } finally {
+        this.isLoadingMax = false;
       }
-      if (!this.holding) return;
-      this.amountValue = Amount.fromString(this.holding.amount, this.crypto.decimals);
     },
     mapXmrError(err) {
       const symbol = this.crypto?.symbol || 'XMR';
@@ -189,14 +188,9 @@ export default {
         :currency="$currency"
         @update:modelValue="error = undefined"
       />
-      <div
-        v-if="availableText"
-        class="cs-send-amount__available"
-      >
-        {{ availableText }}
-      </div>
       <CsButton
         type="secondary"
+        :isLoading="isLoadingMax"
         @click="setMax"
       >
         {{ $t('max') }}
@@ -217,11 +211,6 @@ export default {
   .cs-send-amount {
     &__content {
       flex-grow: 1;
-    }
-
-    &__available {
-      @include text-sm;
-      color: var(--color-secondary);
     }
   }
 </style>
