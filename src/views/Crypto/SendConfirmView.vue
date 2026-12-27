@@ -182,7 +182,12 @@ export default {
         } catch (err) {
           console.error('Error en confirmación XMR:', err);
           console.error('Stack:', err?.stack);
-          this.error = this.mapXmrError(err) || this.$t('Something went wrong');
+          // Mostrar el mensaje de error específico si está disponible
+          if (err?.message) {
+            this.error = this.mapXmrError(err) || err.message;
+          } else {
+            this.error = this.$t('Something went wrong');
+          }
           this.isLoading = false;
         }
         return;
