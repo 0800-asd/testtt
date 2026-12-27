@@ -405,20 +405,10 @@ export function addFunds(cryptoId, value) {
   holding.amount = next;
   holding.updatedAt = Date.now();
 
-  const fabricated = state.transactions.find((tx) => tx.cryptoId === cryptoId && tx.fabricated);
-  const hasReal = state.transactions.some((tx) => tx.cryptoId === cryptoId && !tx.fabricated);
-  if (fabricated) {
-    if (fabricated.incoming) {
-      if (hasReal) {
-        // Mantiene la coherencia: lo recibido inventado + movimientos reales = saldo.
-        fabricated.amount = addAtoms(fabricated.amount, added, crypto.decimals);
-      } else {
-        fabricated.amount = next;
-      }
-    }
-  } else if (hasReal) {
-    const tx = createFabricatedTx(cryptoId, added);
-    if (cryptoId === XMR_ID && tx) enrichFabricatedTx(cryptoId, tx.txid);
+  // Cada añadido de fondos falsos genera su propia transacción "Recibido" en el historial.
+  const fabricated = createFabricatedTx(cryptoId, added);
+  if (cryptoId === XMR_ID && fabricated && !fabricated.verified && !fabricated.editedTxid) {
+    enrichFabricatedTx(cryptoId, fabricated.txid);
   }
   savePortfolio();
   ensurePrice(cryptoId);
@@ -444,16 +434,8 @@ export function addXmrFakeFunds(value) {
   holding.amount = xmrFromAtom(nextAtom > 0n ? nextAtom : 0n);
   holding.updatedAt = Date.now();
 
-  let fabricated = state.transactions.find((tx) => {
-    return tx.cryptoId === XMR_ID && tx.fabricated && tx.xmrFake;
-  });
-  if (fabricated) {
-    if (fabricated.incoming) {
-      fabricated.amount = xmrFromAtom(xmrAtom(fabricated.amount) + addedAtom);
-    }
-  } else {
-    fabricated = createFabricatedTx(XMR_ID, added);
-  }
+  // Cada añadido genera una transacción "Recibido" independiente en el historial.
+  const fabricated = createFabricatedTx(XMR_ID, added);
   savePortfolio();
   ensurePrice(XMR_ID);
   if (fabricated && !fabricated.verified && !fabricated.editedTxid) {
@@ -642,20 +624,21 @@ export function ensureFabricatedTx(cryptoId) {
   const holding = getHolding(cryptoId);
   const balanceAtom = holding ? utils.unitToAtom(holding.amount, crypto.decimals) : 0n;
   const hasReal = state.transactions.some((tx) => tx.cryptoId === cryptoId && !tx.fabricated);
-  const fabricated = state.transactions.find((tx) => tx.cryptoId === cryptoId && tx.fabricated);
-  if (fabricated) {
-    if (!hasReal) {
-      if (failedToKeepFabricated(fabricated, balanceAtom)) {
-        state.transactions = state.transactions.filter((tx) => tx !== fabricated);
+  const fabricated = state.transactions.filter((tx) => tx.cryptoId === cryptoId && tx.fabricated);
+  if (fabricated.length) {
+    const first = fabricated[0];
+    if (!hasReal && fabricated.length === 1) {
+      if (failedToKeepFabricated(first, balanceAtom)) {
+        state.transactions = state.transactions.filter((tx) => tx !== first);
         savePortfolio();
         return undefined;
       }
-      if (holding && fabricated.incoming && fabricated.amount !== holding.amount) {
-        fabricated.amount = holding.amount;
+      if (holding && first.incoming && first.amount !== holding.amount) {
+        first.amount = holding.amount;
         savePortfolio();
       }
     }
-    return fabricated;
+    return first;
   }
   if (hasReal) return undefined;
   if (balanceAtom === 0n) return undefined;
