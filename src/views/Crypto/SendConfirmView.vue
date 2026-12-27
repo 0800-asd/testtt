@@ -134,6 +134,10 @@ export default {
         case 'DestinationEqualsSourceError':
           return this.$t('Destination address should not be equal source address');
         default:
+          // Mostrar el mensaje de error original si está disponible
+          if (err?.message) {
+            return err.message;
+          }
           return null;
       }
     },
@@ -176,7 +180,8 @@ export default {
           }
           this.$router.replace({ name: 'crypto.send.status', params: { cryptoId: this.cryptoId } });
         } catch (err) {
-          console.error(err);
+          console.error('Error en confirmación XMR:', err);
+          console.error('Stack:', err?.stack);
           this.error = this.mapXmrError(err) || this.$t('Something went wrong');
           this.isLoading = false;
         }
