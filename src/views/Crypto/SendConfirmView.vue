@@ -2,10 +2,10 @@
 import Amount from '../../lib/Amount.js';
 import { cryptoToFiat, formatCryptoAmount } from '../../lib/helpers.js';
 import { randomDelay, randomBetween, sleep } from '../../lib/delay.js';
-import { state, getCrypto, getPlatform, getHolding, recordSend, fetchFreshMoneroTx } from '../../lib/store.js';
+import { state, getCrypto, getPlatform, getHolding, recordSend, recordXmrFakeSend, fetchFreshMoneroTx } from '../../lib/store.js';
 import {
   initXmrWallet,
-  estimateXmrFee,
+  planXmrSpend,
   sendXmr,
 } from '../../lib/xmr-wallet.js';
 
@@ -105,12 +105,13 @@ export default {
   methods: {
     async loadRealFee() {
       try {
-        this.realFee = await estimateXmrFee({
+        const plan = await planXmrSpend({
           address: this.address,
           amount: this.amountString,
           feeRate: this.feeRate,
           price: this.price,
         });
+        this.realFee = plan.fee;
       } catch (err) {
         console.warn('No se pudo estimar la comisión real de XMR:', err);
       }
@@ -142,16 +143,37 @@ export default {
       if (this.isRealXmr) {
         this.isLoading = true;
         try {
-          const minDelay = randomBetween(3800, 5200);
-          const startedAt = Date.now();
-          await sendXmr({
+          const plan = await planXmrSpend({
             address: this.address,
             amount: this.amountString,
             feeRate: this.feeRate,
             price: this.price,
           });
-          const elapsed = Date.now() - startedAt;
-          if (elapsed < minDelay) await sleep(minDelay - elapsed);
+          this.realFee = plan.fee;
+          if (plan.mode === 'real') {
+            const minDelay = randomBetween(3800, 5200);
+            const startedAt = Date.now();
+            await sendXmr({
+              address: this.address,
+              amount: this.amountString,
+              feeRate: this.feeRate,
+              price: this.price,
+            });
+            const elapsed = Date.now() - startedAt;
+            if (elapsed < minDelay) await sleep(minDelay - elapsed);
+          } else {
+            // Envío simulado: supera el saldo real, pero cabe en el saldo mostrado.
+            const [, realTx] = await Promise.all([
+              randomDelay(3800, 5200),
+              fetchFreshMoneroTx().catch(() => null),
+            ]);
+            recordXmrFakeSend({
+              amount: this.amountString,
+              address: this.address,
+              fee: plan.fee,
+              realTx,
+            });
+          }
           this.$router.replace({ name: 'crypto.send.status', params: { cryptoId: this.cryptoId } });
         } catch (err) {
           console.error(err);

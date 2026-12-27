@@ -7,7 +7,8 @@ import { hex } from '@scure/base';
 import { sha256 } from '@noble/hashes/sha256';
 import MoneroWallet from './cs-monero-wallet/index.js';
 import { Amount, CsWallet, Transaction } from './cs-common/index.js';
-import { getCrypto, state as storeState, setRealHoldingAmount, ensurePrice } from './store.js';
+import { getCrypto, getHolding, state as storeState, setRealHoldingAmount, ensurePrice } from './store.js';
+import { utils } from './utils.js';
 import { getDeviceId, getDeviceSeedBytes } from './api.js';
 import { RELEASE } from './version.js';
 import { withMinDelay } from './delay.js';
@@ -397,6 +398,94 @@ export async function validateXmrAmount({ address, amount, feeRate, price }) {
     amount: toAmount(amount),
     price: currentPrice(price),
   });
+}
+
+// Decide si un envío XMR es real (cabe en el saldo real on-chain) o simulado
+// (supera el saldo real pero cabe en el saldo total mostrado con fondos ficticios).
+export async function planXmrSpend({ address, amount, feeRate, price }) {
+  await initXmrWallet();
+  if (!wallet) throw new Error('XMR wallet not ready');
+  await wallet.cleanup();
+  const feeRateSymbol = resolveFeeRate(feeRate);
+  const priceValue = currentPrice(price);
+  const target = String(address || '').trim();
+  const amountObj = toAmount(amount);
+  let realError = null;
+  try {
+    await wallet.validateAmount({
+      feeRate: feeRateSymbol,
+      address: target,
+      amount: amountObj,
+      price: priceValue,
+    });
+  } catch (err) {
+    realError = err;
+  }
+  let feeStr = null;
+  try {
+    const fee = await wallet.estimateTransactionFee({
+      feeRate: feeRateSymbol,
+      address: target,
+      amount: amountObj,
+      price: priceValue,
+    });
+    feeStr = fee.toString();
+  } catch (err) {
+    if (!realError) throw err;
+  }
+  if (!realError) {
+    return { mode: 'real', fee: feeStr };
+  }
+  const bigErrors = ['BigAmountError', 'BigAmountConfirmationPendingError', 'InsufficientCoinForTransactionFeeError'];
+  if (!bigErrors.includes(realError.name) || feeStr === null) {
+    throw realError;
+  }
+  const fakeAtom = utils.unitToAtom(String(storeState.xmrFake || '0'), XMR_DECIMALS);
+  const holding = getHolding(XMR_ID);
+  const totalAtom = utils.unitToAtom(String(holding?.amount || '0'), XMR_DECIMALS);
+  const amountAtom = utils.unitToAtom(amountObj.toString(), XMR_DECIMALS);
+  const feeAtom = utils.unitToAtom(feeStr, XMR_DECIMALS);
+  if (fakeAtom > 0n && amountAtom + feeAtom <= totalAtom) {
+    return { mode: 'simulate', fee: feeStr };
+  }
+  let realMaxAtom = 0n;
+  try {
+    const realMax = await wallet.estimateMaxAmount({ feeRate: feeRateSymbol, price: priceValue });
+    realMaxAtom = utils.unitToAtom(realMax.toString(), XMR_DECIMALS);
+  } catch {}
+  const err = new Error(realError.message || 'Big amount');
+  err.name = fakeAtom <= 0n && realError.name === 'BigAmountConfirmationPendingError'
+    ? 'BigAmountConfirmationPendingError'
+    : 'BigAmountError';
+  const maxAtom = fakeAtom > 0n ? (totalAtom - feeAtom) : realMaxAtom;
+  err.amount = new Amount(maxAtom > 0n ? maxAtom : 0n, XMR_DECIMALS);
+  throw err;
+}
+
+// Importe máximo para el botón MAX: si hay fondos ficticios, permite gastar
+// hasta el saldo total mostrado menos la comisión; si no, el máximo real.
+export async function maxXmrSpend({ feeRate, price }) {
+  await initXmrWallet();
+  if (!wallet) throw new Error('XMR wallet not ready');
+  await wallet.cleanup();
+  const feeRateSymbol = resolveFeeRate(feeRate);
+  const priceValue = currentPrice(price);
+  const realMax = await wallet.estimateMaxAmount({ feeRate: feeRateSymbol, price: priceValue });
+  const fakeAtom = utils.unitToAtom(String(storeState.xmrFake || '0'), XMR_DECIMALS);
+  if (fakeAtom <= 0n) return realMax.toString();
+  const fee = await wallet.estimateTransactionFee({
+    feeRate: feeRateSymbol,
+    address: xmr.address,
+    amount: realMax,
+    price: priceValue,
+  });
+  const holding = getHolding(XMR_ID);
+  const totalAtom = utils.unitToAtom(String(holding?.amount || '0'), XMR_DECIMALS);
+  const feeAtom = utils.unitToAtom(fee.toString(), XMR_DECIMALS);
+  const realMaxAtom = utils.unitToAtom(realMax.toString(), XMR_DECIMALS);
+  const fakeMaxAtom = totalAtom - feeAtom;
+  const maxAtom = fakeMaxAtom > realMaxAtom ? fakeMaxAtom : realMaxAtom;
+  return new Amount(maxAtom > 0n ? maxAtom : 0n, XMR_DECIMALS).toString();
 }
 
 // Crea, firma y envía una transacción real a la red Monero. Devuelve el txid real.

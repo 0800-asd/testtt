@@ -56,9 +56,16 @@ export default {
     },
     transaction() {
       if (this.isRealXmr) {
-        return xmr.transactions.find((tx) => tx.id === this.txid || tx.txid === this.txid) || null;
+        const real = xmr.transactions.find((tx) => tx.id === this.txid || tx.txid === this.txid);
+        if (real) return real;
+        return state.transactions.find((tx) => {
+          return tx.cryptoId === 'monero@monero' && tx.xmrFake && (tx.id === this.txid || tx.txid === this.txid);
+        }) || null;
       }
       return getTransaction(this.cryptoId, this.txid);
+    },
+    isRealTransaction() {
+      return !!this.transaction?.real;
     },
     price() {
       const price = state.prices[this.cryptoId]?.price;
@@ -111,7 +118,7 @@ export default {
     // Gesto oculto: mantener pulsado el importe (~0,7 s) abre la edición.
     // Las transacciones reales de Monero no se editan (sus datos vienen de la blockchain).
     startPress() {
-      if (this.isRealXmr) return;
+      if (this.isRealTransaction) return;
       this.endPress();
       this.pressTimer = setTimeout(() => {
         this.pressTimer = null;

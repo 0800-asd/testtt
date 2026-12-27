@@ -44,7 +44,10 @@ export default {
       return state.realXmr && this.cryptoId === 'monero@monero';
     },
     items() {
-      if (this.isRealXmr) return xmr.transactions;
+      if (this.isRealXmr) {
+        const fake = state.transactions.filter((tx) => tx.cryptoId === 'monero@monero' && tx.xmrFake);
+        return [...xmr.transactions, ...fake].sort((a, b) => b.timestamp - a.timestamp);
+      }
       return state.transactions
         .filter((tx) => tx.cryptoId === this.cryptoId)
         .sort((a, b) => b.timestamp - a.timestamp);

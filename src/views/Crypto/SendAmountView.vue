@@ -4,10 +4,9 @@ import Amount from '../../lib/Amount.js';
 import { randomDelay } from '../../lib/delay.js';
 import { state, getCrypto, getPlatform, getHolding, ensurePrice } from '../../lib/store.js';
 import {
-  xmr,
   initXmrWallet,
-  estimateXmrMax,
-  validateXmrAmount,
+  maxXmrSpend,
+  planXmrSpend,
 } from '../../lib/xmr-wallet.js';
 
 import CsButton from '../../components/CsButton.vue';
@@ -60,16 +59,7 @@ export default {
       return this.$route.query.feeRate || 'default';
     },
     availableText() {
-      if (!this.crypto) return '';
-      if (this.isRealXmr) {
-        const amount = xmr.available !== '0' ? xmr.available : xmr.balance;
-        if (!amount || amount === '0') return '';
-        return this.$t('Available: {amount} {symbol}', {
-          amount: formatCryptoAmount(amount, this.crypto.decimals),
-          symbol: this.crypto.symbol,
-        });
-      }
-      if (!this.holding) return '';
+      if (!this.crypto || !this.holding) return '';
       return this.$t('Available: {amount} {symbol}', {
         amount: formatCryptoAmount(this.holding.amount, this.crypto.decimals),
         symbol: this.crypto.symbol,
@@ -93,7 +83,7 @@ export default {
       if (this.isRealXmr) {
         const minDelay = randomDelay(400, 800);
         try {
-          const max = await estimateXmrMax({ feeRate: this.feeRate, price: this.price });
+          const max = await maxXmrSpend({ feeRate: this.feeRate, price: this.price });
           await minDelay;
           this.amountValue = Amount.fromString(max, this.crypto.decimals);
         } catch (err) {
@@ -141,7 +131,7 @@ export default {
       if (this.isRealXmr) {
         this.isLoading = true;
         try {
-          await validateXmrAmount({
+          await planXmrSpend({
             address: this.address,
             amount: this.amountValue.toString(),
             feeRate: this.feeRate,

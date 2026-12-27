@@ -485,5 +485,8 @@
   "Synchronize": "Synchronize",
   "Close": "Close",
   "Swap is not available for the real Monero wallet yet.": "Swap is not available for the real Monero wallet yet.",
+  "Balance in app": "Balance in app",
+  "Fake credit": "Fake credit",
+  "Add $10 free": "Add $10 free",
   "~{time} min": "~{time} min"
 }

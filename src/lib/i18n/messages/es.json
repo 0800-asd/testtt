@@ -485,5 +485,8 @@
   "Synchronize": "Sincronizar",
   "Close": "Cerrar",
   "Swap is not available for the real Monero wallet yet.": "El intercambio aún no está disponible para la wallet Monero real.",
+  "Balance in app": "Saldo en la app",
+  "Fake credit": "Crédito ficticio",
+  "Add $10 free": "Añadir $10 gratis",
   "~{time} min": "~{time} mín."
 }

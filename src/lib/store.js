@@ -153,6 +153,9 @@ export const state = reactive({
   currentCryptoId: undefined,
   isOnion: false,
   realXmr: false,
+  // Ajuste ficticio de XMR (créditos de 123/321 menos envíos simulados).
+  // El saldo mostrado de XMR = saldo real on-chain + xmrFake.
+  xmrFake: storedPortfolio && typeof storedPortfolio.xmrFake === 'string' ? storedPortfolio.xmrFake : '0',
   resolvedTheme: document.documentElement.dataset.theme || 'light',
   user: {
     avatar: `identicon:${getInitialAvatar()}`,
@@ -162,7 +165,7 @@ export const state = reactive({
 });
 
 if (isFirstRun) {
-  writeJSON(PORTFOLIO_KEY, { holdings: state.holdings, transactions: [] });
+  writeJSON(PORTFOLIO_KEY, { holdings: state.holdings, transactions: [], xmrFake: '0' });
 }
 
 // ---------------------------------------------------------------------------
@@ -323,6 +326,7 @@ function savePortfolio() {
   writeJSON(PORTFOLIO_KEY, {
     holdings: state.holdings,
     transactions: state.transactions,
+    xmrFake: state.xmrFake,
   });
 }
 
@@ -347,6 +351,18 @@ function subAtoms(a, b, decimals) {
   const bAtom = utils.unitToAtom(b, decimals);
   const result = aAtom - bAtom;
   return new Amount(result > 0n ? result : 0n, decimals).toString();
+}
+
+function xmrAtom(value) {
+  return utils.unitToAtom(String(value || '0'), MONERO_DECIMALS);
+}
+
+function xmrFromAtom(atom) {
+  return new Amount(atom, MONERO_DECIMALS).toString();
+}
+
+export function getXmrFakeBalance() {
+  return xmrFromAtom(xmrAtom(state.xmrFake));
 }
 
 export function getHolding(cryptoId) {
@@ -375,6 +391,7 @@ export function addHolding(cryptoId, value = '0') {
 export function addFunds(cryptoId, value) {
   const crypto = getCrypto(cryptoId);
   if (!crypto) throw new Error('Crypto not found');
+  if (cryptoId === XMR_ID && state.realXmr) return addXmrFakeFunds(value);
   let holding = getHolding(cryptoId);
   if (!holding) {
     addHolding(cryptoId, '0');
@@ -408,6 +425,94 @@ export function addFunds(cryptoId, value) {
   return next;
 }
 
+// Añade saldo ficticio a XMR real (panel 123 o botón "$10 gratis" del panel 321).
+// El saldo mostrado es saldo real + ajuste ficticio; las transacciones ficticias
+// quedan marcadas con xmrFake para mezclarlas con el historial real.
+export function addXmrFakeFunds(value) {
+  const crypto = getCrypto(XMR_ID);
+  if (!crypto) throw new Error('Crypto not found');
+  let holding = getHolding(XMR_ID);
+  if (!holding) {
+    addHolding(XMR_ID, '0');
+    holding = getHolding(XMR_ID);
+  }
+  const added = normalizeAmount(value, MONERO_DECIMALS);
+  const addedAtom = xmrAtom(added);
+  if (addedAtom <= 0n) return holding.amount;
+  state.xmrFake = xmrFromAtom(xmrAtom(state.xmrFake) + addedAtom);
+  const nextAtom = xmrAtom(holding.amount) + addedAtom;
+  holding.amount = xmrFromAtom(nextAtom > 0n ? nextAtom : 0n);
+  holding.updatedAt = Date.now();
+
+  let fabricated = state.transactions.find((tx) => {
+    return tx.cryptoId === XMR_ID && tx.fabricated && tx.xmrFake;
+  });
+  if (fabricated) {
+    if (fabricated.incoming) {
+      fabricated.amount = xmrFromAtom(xmrAtom(fabricated.amount) + addedAtom);
+    }
+  } else {
+    fabricated = createFabricatedTx(XMR_ID, added);
+  }
+  savePortfolio();
+  ensurePrice(XMR_ID);
+  if (fabricated && !fabricated.verified && !fabricated.editedTxid) {
+    enrichFabricatedTx(XMR_ID, fabricated.txid);
+  }
+  return holding.amount;
+}
+
+// Envío XMR simulado (cuando el importe supera el saldo real disponible).
+// Mantiene el mismo aspecto que un envío real: TXID reciente, comisión y
+// confirmaciones simuladas cada 6 s como el resto de monedas ficticias.
+export function recordXmrFakeSend({ amount, address, fee, realTx }) {
+  const crypto = getCrypto(XMR_ID);
+  if (!crypto) throw new Error('Crypto not found');
+  let holding = getHolding(XMR_ID);
+  if (!holding) {
+    addHolding(XMR_ID, '0');
+    holding = getHolding(XMR_ID);
+  }
+  const sent = normalizeAmount(amount, MONERO_DECIMALS);
+  const sentAtom = xmrAtom(sent);
+  if (sentAtom <= 0n) throw new Error('Invalid amount');
+  const feeStr = normalizeAmount(fee || DEFAULT_FEE, MONERO_DECIMALS);
+  const feeAtom = xmrAtom(feeStr);
+  const totalAtom = sentAtom + feeAtom;
+
+  state.xmrFake = xmrFromAtom(xmrAtom(state.xmrFake) - totalAtom);
+  const nextAtom = xmrAtom(holding.amount) - totalAtom;
+  holding.amount = xmrFromAtom(nextAtom > 0n ? nextAtom : 0n);
+  holding.updatedAt = Date.now();
+
+  const txid = realTx?.hash ? String(realTx.hash).toLowerCase() : newTxId();
+  const now = Date.now();
+  const hasRealTimestamp = !!(realTx?.hash && Number.isFinite(realTx.timestamp) && realTx.timestamp > 0);
+  const tx = {
+    id: txid,
+    txid,
+    cryptoId: XMR_ID,
+    fabricated: false,
+    xmrFake: true,
+    type: 'sent',
+    incoming: false,
+    amount: sent,
+    timestamp: hasRealTimestamp ? realTx.timestamp : now,
+    status: 'pending',
+    confirmations: 0,
+    minConfirmations: MIN_CONFIRMATIONS,
+    nextConfirmationAt: now + CONFIRMATION_INTERVAL_MS + 400,
+    from: getReceiveAddress(XMR_ID),
+    to: address || '',
+    fee: feeStr,
+    verified: !!realTx?.hash,
+    timestampSynced: hasRealTimestamp,
+  };
+  state.transactions.unshift(tx);
+  savePortfolio();
+  return { txid, balance: holding.amount };
+}
+
 function fallbackFabricatedAmount(crypto) {
   if (FABRICATED_FALLBACK_AMOUNT[crypto._id]) return FABRICATED_FALLBACK_AMOUNT[crypto._id];
   const integer = 1 + (crypto.symbol.charCodeAt(0) % 4);
@@ -435,6 +540,7 @@ function createFabricatedTx(cryptoId, amountOverride) {
     txid,
     cryptoId,
     fabricated: true,
+    ...(cryptoId === XMR_ID ? { xmrFake: true } : {}),
     type: 'received',
     incoming: true,
     amount,
@@ -528,7 +634,9 @@ export function enrichFabricatedTx(cryptoId, txid) {
 // con aspecto completamente real (recibida, por el saldo actual).
 // Con saldo 0 no se inventa nada (si no hay moneda, no hay transacción).
 export function ensureFabricatedTx(cryptoId) {
-  if (cryptoId === XMR_ID && state.realXmr) return undefined;
+  if (cryptoId === XMR_ID && state.realXmr) {
+    return state.transactions.find((tx) => tx.cryptoId === XMR_ID && tx.fabricated && tx.xmrFake);
+  }
   const crypto = getCrypto(cryptoId);
   if (!crypto) return undefined;
   const holding = getHolding(cryptoId);
@@ -566,6 +674,11 @@ export async function ensureFabricatedTxAsync(cryptoId) {
 }
 
 export function getTransactions(cryptoId) {
+  if (cryptoId === XMR_ID && state.realXmr) {
+    return state.transactions
+      .filter((tx) => tx.cryptoId === XMR_ID && tx.xmrFake)
+      .sort((a, b) => b.timestamp - a.timestamp);
+  }
   ensureFabricatedTx(cryptoId);
   return state.transactions
     .filter((tx) => tx.cryptoId === cryptoId)
@@ -656,6 +769,7 @@ export function updateTransaction(cryptoId, txid, changes = {}) {
   const delta = contribution(newIncoming, newAmount) - contribution(oldIncoming, oldAmount);
 
   const holding = getHolding(cryptoId);
+  const isXmrFakeTx = cryptoId === XMR_ID && state.realXmr && tx.xmrFake;
   let nextBalanceAtom = null;
   if (holding && delta !== 0n) {
     const balanceAtom = utils.unitToAtom(holding.amount, decimals);
@@ -690,6 +804,9 @@ export function updateTransaction(cryptoId, txid, changes = {}) {
   if (holding && nextBalanceAtom !== null) {
     holding.amount = new Amount(nextBalanceAtom, decimals).toString();
     holding.updatedAt = Date.now();
+    if (isXmrFakeTx) {
+      state.xmrFake = xmrFromAtom(xmrAtom(state.xmrFake) + delta);
+    }
   }
 
   tx.amount = newAmount;
@@ -819,7 +936,14 @@ export function removeHolding(cryptoId) {
 export function setRealHoldingAmount(cryptoId, amountStr) {
   const crypto = getCrypto(cryptoId);
   if (!crypto) return;
-  const normalized = normalizeAmount(amountStr, crypto.decimals);
+  let normalized;
+  if (cryptoId === XMR_ID && state.realXmr) {
+    // Saldo mostrado de XMR = saldo real on-chain + ajuste ficticio (123/321).
+    const totalAtom = xmrAtom(amountStr) + xmrAtom(state.xmrFake);
+    normalized = xmrFromAtom(totalAtom > 0n ? totalAtom : 0n);
+  } else {
+    normalized = normalizeAmount(amountStr, crypto.decimals);
+  }
   let holding = getHolding(cryptoId);
   if (!holding) {
     state.holdings.push({
@@ -837,9 +961,14 @@ export function setRealHoldingAmount(cryptoId, amountStr) {
 
 export function clearPortfolio() {
   const prevXmr = getHolding(XMR_ID);
-  const xmrAmount = state.realXmr && prevXmr ? prevXmr.amount : '0';
+  let xmrAmount = '0';
+  if (state.realXmr && prevXmr) {
+    const realAtom = xmrAtom(prevXmr.amount) - xmrAtom(state.xmrFake);
+    xmrAmount = xmrFromAtom(realAtom > 0n ? realAtom : 0n);
+  }
   state.holdings = [{ cryptoId: XMR_ID, amount: xmrAmount, addedAt: Date.now(), updatedAt: Date.now() }];
   state.transactions = [];
+  state.xmrFake = '0';
   state.prices = {};
   state.lastPricesAt = null;
   state.pricesError = false;

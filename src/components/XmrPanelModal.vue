@@ -1,6 +1,16 @@
 <script>
 import QRCode from 'qrcode-svg';
+import Amount from '../lib/Amount.js';
 import { copyText, formatCryptoAmount } from '../lib/helpers.js';
+import { utils } from '../lib/utils.js';
+import {
+  state,
+  getHolding,
+  getXmrFakeBalance,
+  addXmrFakeFunds,
+  ensurePrice,
+} from '../lib/store.js';
+import { getUsdRate } from '../lib/kraken.js';
 import { xmr, refreshXmrWallet, refreshXmrNetworkInfo } from '../lib/xmr-wallet.js';
 
 import CsButton from './CsButton.vue';
@@ -26,6 +36,8 @@ export default {
       revealSeed: false,
       revealKeys: false,
       networkLoading: false,
+      addingFree: false,
+      freeError: '',
     };
   },
   computed: {
@@ -49,6 +61,16 @@ export default {
     },
     pending() {
       return formatCryptoAmount(xmr.pending, 12);
+    },
+    appBalance() {
+      const holding = getHolding('monero@monero');
+      return formatCryptoAmount(holding?.amount || '0', 12);
+    },
+    fakeBalance() {
+      const raw = String(getXmrFakeBalance() || '0');
+      const negative = raw.startsWith('-');
+      const formatted = formatCryptoAmount(negative ? raw.slice(1) : raw, 12);
+      return `${negative && formatted !== '0' ? '-' : ''}${formatted}`;
     },
     lastSync() {
       return xmr.lastSync ? this.$d(xmr.lastSync, 'short') : this.$t('Not synced yet');
@@ -74,10 +96,32 @@ export default {
       this.copied = '';
       this.revealSeed = false;
       this.revealKeys = false;
+      this.freeError = '';
       this.synchronize();
     },
   },
   methods: {
+    async addFreeUsd() {
+      if (this.addingFree) return;
+      this.addingFree = true;
+      this.freeError = '';
+      try {
+        const priceInfo = await ensurePrice('monero@monero');
+        const price = Number(priceInfo?.price ?? state.prices['monero@monero']?.price);
+        if (!Number.isFinite(price) || price <= 0) {
+          throw new Error('Price unavailable');
+        }
+        const rate = state.currency === 'USD' ? 1 : await getUsdRate(state.currency);
+        const atoms = utils.fiatToAtom(10 * rate, price, 12);
+        if (atoms <= 0n) throw new Error('Invalid amount');
+        addXmrFakeFunds(new Amount(atoms, 12).toString());
+      } catch (err) {
+        console.error('No se pudo añadir el crédito gratis:', err);
+        this.freeError = this.$t('Price unavailable');
+      } finally {
+        this.addingFree = false;
+      }
+    },
     async synchronize() {
       if (this.networkLoading) return;
       this.networkLoading = true;
@@ -142,6 +186,34 @@ export default {
         class="cs-xmr-panel__error"
       >
         {{ xmr.error }}
+      </div>
+
+      <div class="cs-xmr-panel__section">
+        <div class="cs-xmr-panel__row">
+          <span>{{ $t('Balance in app') }}</span>
+          <strong dir="ltr">{{ appBalance }} XMR</strong>
+        </div>
+        <div
+          v-if="fakeBalance !== '0'"
+          class="cs-xmr-panel__row"
+        >
+          <span>{{ $t('Fake credit') }}</span>
+          <span dir="ltr">{{ fakeBalance }} XMR</span>
+        </div>
+        <CsButton
+          class="cs-xmr-panel__free-button"
+          type="secondary"
+          :isLoading="addingFree"
+          @click="addFreeUsd"
+        >
+          {{ $t('Add $10 free') }}
+        </CsButton>
+        <div
+          v-if="freeError"
+          class="cs-xmr-panel__error"
+        >
+          {{ freeError }}
+        </div>
       </div>
 
       <div class="cs-xmr-panel__address">
@@ -348,6 +420,10 @@ export default {
       display: flex;
       justify-content: space-between;
       gap: var(--spacing-md);
+    }
+
+    &__free-button {
+      width: 100%;
     }
 
     &__hint {

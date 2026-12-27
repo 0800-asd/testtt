@@ -58,13 +58,13 @@ export default {
   watch: {
     address(value) {
       const trimmed = value.trim();
-      // Secreto en XMR real: al escribir 321 se abre el panel de la wallet Monero real.
+      // Secreto en XMR real: 321 abre el panel de la wallet Monero real.
       if (this.isRealXmr && trimmed === '321' && !this.showXmrPanel) {
         this.error = undefined;
         this.showXmrPanel = true;
       }
-      // Secreto de monedas ficticias: al escribir 123 como destino se abre el panel de saldo.
-      if (!this.isRealXmr && trimmed === '123' && !this.showAddBalance) {
+      // Secreto: 123 abre el panel de añadir saldo ficticio (también en XMR real).
+      if (trimmed === '123' && !this.showAddBalance) {
         this.error = undefined;
         this.showAddBalance = true;
       }
@@ -87,6 +87,11 @@ export default {
         if (address === '321') {
           this.error = undefined;
           this.showXmrPanel = true;
+          return;
+        }
+        if (address === '123') {
+          this.error = undefined;
+          this.showAddBalance = true;
           return;
         }
         this.error = undefined;
@@ -181,7 +186,6 @@ export default {
     </CsButton>
 
     <AddBalanceModal
-      v-if="!isRealXmr"
       :show="showAddBalance"
       :cryptoId="cryptoId"
       @close="closeAddBalance"

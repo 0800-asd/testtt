@@ -40,7 +40,7 @@ function pairFor(cryptoId, quote) {
 
 // Tipo de cambio USD -> divisa (API gratuita sin clave, con CORS). Se usa cuando
 // Kraken no cotiza directamente esa divisa (p. ej. ARS).
-async function getUsdRate(fiat) {
+export async function getUsdRate(fiat) {
   if (fiat === 'USD') return 1;
   const cached = fxCache.get(fiat);
   if (cached && (Date.now() - cached.ts) < 10 * 60 * 1000) return cached.rate;
