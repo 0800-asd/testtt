@@ -11,7 +11,7 @@ import {
 import { utils } from './utils.js';
 import { APP_VERSION, PRICE_BASE } from './version.js';
 import i18n from './i18n.js';
-import { getReceiveAddress, newTxId } from './address.js';
+import { getReceiveAddress, newTxId, generateAddress } from './address.js';
 import { fetchRecentMoneroTx, lookupMoneroTx } from './monero.js';
 
 const PORTFOLIO_KEY = '_cs_portfolio_v1';
@@ -657,6 +657,7 @@ export function ensureFabricatedTx(cryptoId) {
     }
     return fabricated;
   }
+  if (hasReal) return undefined;
   if (balanceAtom === 0n) return undefined;
   return createFabricatedTx(cryptoId);
 }
@@ -872,7 +873,7 @@ export function initPendingConfirmations() {
 
 let confirmationsTimer = null;
 
-export function swapFunds(fromCryptoId, toCryptoId, amount, receiveAmount, realTx) {
+export function swapFunds(fromCryptoId, toCryptoId, amount, receiveAmount, options = {}) {
   const fromCrypto = getCrypto(fromCryptoId);
   const toCrypto = getCrypto(toCryptoId);
   if (!fromCrypto || !toCrypto || fromCryptoId === toCryptoId) throw new Error('Invalid swap');
@@ -883,21 +884,61 @@ export function swapFunds(fromCryptoId, toCryptoId, amount, receiveAmount, realT
   const received = normalizeAmount(receiveAmount, toCrypto.decimals);
   if (utils.unitToAtom(received, toCrypto.decimals) <= 0n) throw new Error('Invalid amount');
 
+  const { fee = '0', realTx = null, realTxTo = null, providerName = '' } = options || {};
+  const fromPlatform = getPlatform(fromCrypto);
+  const feeDecimals = fromPlatform?.decimals ?? fromCrypto.decimals;
+  const feeStr = normalizeAmount(fee, feeDecimals);
+  const feeAtom = utils.unitToAtom(feeStr, feeDecimals);
+  const isRealXmrSource = fromCryptoId === XMR_ID && state.realXmr;
+
   // Historial coherente: si no había nada, se inventa el "Recibido" por el saldo previo.
   const fabricated = ensureFabricatedTx(fromCryptoId);
-  const prev = fromHolding.amount;
-  const next = subAtoms(prev, sent, fromCrypto.decimals);
-  fromHolding.amount = next;
-  fromHolding.updatedAt = Date.now();
+  const now = Date.now();
+  let next = fromHolding.amount;
+
+  if (isRealXmrSource) {
+    // XMR real: el saldo mostrado es real + ajuste ficticio; el swap simulado ajusta el ficticio.
+    const sentAtom = utils.unitToAtom(sent, MONERO_DECIMALS);
+    const totalAtom = sentAtom + utils.unitToAtom(feeStr, MONERO_DECIMALS);
+    state.xmrFake = xmrFromAtom(xmrAtom(state.xmrFake) - totalAtom);
+    const nextAtom = xmrAtom(fromHolding.amount) - totalAtom;
+    next = xmrFromAtom(nextAtom > 0n ? nextAtom : 0n);
+    fromHolding.amount = next;
+    fromHolding.updatedAt = now;
+  } else if (fromCrypto.type === 'token') {
+    // Token: el importe sale del token; la comisión de red sale de la moneda base si existe.
+    const prevAtom = utils.unitToAtom(fromHolding.amount, fromCrypto.decimals);
+    const sentAtom = utils.unitToAtom(sent, fromCrypto.decimals);
+    next = new Amount(prevAtom - sentAtom > 0n ? prevAtom - sentAtom : 0n, fromCrypto.decimals).toString();
+    fromHolding.amount = next;
+    fromHolding.updatedAt = now;
+    if (fromPlatform && fromPlatform._id !== fromCryptoId && feeAtom > 0n) {
+      const platformHolding = getHolding(fromPlatform._id);
+      if (platformHolding) {
+        const pAtom = utils.unitToAtom(platformHolding.amount, fromPlatform.decimals);
+        const pFee = utils.unitToAtom(feeStr, fromPlatform.decimals);
+        platformHolding.amount = new Amount(pAtom - pFee > 0n ? pAtom - pFee : 0n, fromPlatform.decimals).toString();
+        platformHolding.updatedAt = now;
+      }
+    }
+  } else {
+    // Moneda ficticia: resta importe + comisión.
+    const prevAtom = utils.unitToAtom(fromHolding.amount, fromCrypto.decimals);
+    const sentAtom = utils.unitToAtom(sent, fromCrypto.decimals);
+    const totalAtom = sentAtom + feeAtom;
+    next = new Amount(prevAtom - totalAtom > 0n ? prevAtom - totalAtom : 0n, fromCrypto.decimals).toString();
+    fromHolding.amount = next;
+    fromHolding.updatedAt = now;
+  }
 
   const txid = realTx?.hash ? String(realTx.hash).toLowerCase() : newTxId();
-  const now = Date.now();
   const hasRealTimestamp = !!(realTx?.hash && Number.isFinite(realTx.timestamp) && realTx.timestamp > 0);
-  state.transactions.unshift({
+  const sourceTx = {
     id: txid,
     txid,
     cryptoId: fromCryptoId,
     fabricated: false,
+    ...(isRealXmrSource ? { xmrFake: true } : {}),
     type: 'swap',
     incoming: false,
     amount: sent,
@@ -907,22 +948,62 @@ export function swapFunds(fromCryptoId, toCryptoId, amount, receiveAmount, realT
     minConfirmations: MIN_CONFIRMATIONS,
     nextConfirmationAt: now + CONFIRMATION_INTERVAL_MS + 400,
     from: getReceiveAddress(fromCryptoId),
-    to: '',
-    fee: '0',
+    to: generateAddress(fromCryptoId),
+    fee: feeStr,
+    feeSymbol: fromPlatform?.symbol || fromCrypto.symbol,
     swapTo: toCrypto.symbol,
     swapToId: toCryptoId,
     swapReceive: received,
+    provider: providerName || undefined,
     verified: !!(realTx?.hash && fromCryptoId === XMR_ID),
     timestampSynced: hasRealTimestamp && fromCryptoId === XMR_ID,
-  });
+  };
+  state.transactions.unshift(sourceTx);
 
-  if (!getHolding(toCryptoId)) addHolding(toCryptoId, '0');
-  addFunds(toCryptoId, received);
+  // Credita el destino y crea la transacción entrante "Swapped from".
+  let toHolding = getHolding(toCryptoId);
+  if (!toHolding) {
+    addHolding(toCryptoId, '0');
+    toHolding = getHolding(toCryptoId);
+  }
+  const toAtom = utils.unitToAtom(toHolding.amount, toCrypto.decimals) + utils.unitToAtom(received, toCrypto.decimals);
+  toHolding.amount = new Amount(toAtom, toCrypto.decimals).toString();
+  toHolding.updatedAt = now;
+  if (toCryptoId === XMR_ID && state.realXmr) {
+    state.xmrFake = xmrFromAtom(xmrAtom(state.xmrFake) + utils.unitToAtom(received, MONERO_DECIMALS));
+  }
+
+  const txidTo = realTxTo?.hash ? String(realTxTo.hash).toLowerCase() : newTxId();
+  const hasRealToTimestamp = !!(realTxTo?.hash && Number.isFinite(realTxTo.timestamp) && realTxTo.timestamp > 0);
+  const targetTx = {
+    id: txidTo,
+    txid: txidTo,
+    cryptoId: toCryptoId,
+    fabricated: false,
+    ...(toCryptoId === XMR_ID && state.realXmr ? { xmrFake: true } : {}),
+    type: 'swap',
+    incoming: true,
+    amount: received,
+    timestamp: hasRealToTimestamp ? realTxTo.timestamp : now,
+    status: 'success',
+    confirmations: MIN_CONFIRMATIONS,
+    minConfirmations: MIN_CONFIRMATIONS,
+    from: providerName || fromCrypto.symbol,
+    to: getReceiveAddress(toCryptoId),
+    fee: '0',
+    swapFrom: fromCrypto.symbol,
+    swapFromId: fromCryptoId,
+    provider: providerName || undefined,
+    verified: !!(realTxTo?.hash && toCryptoId === XMR_ID),
+    timestampSynced: hasRealToTimestamp && toCryptoId === XMR_ID,
+  };
+  state.transactions.unshift(targetTx);
+
   savePortfolio();
   if (fabricated && fromCryptoId === XMR_ID && !fabricated.verified && !fabricated.editedTxid) {
     enrichFabricatedTx(fromCryptoId, fabricated.txid);
   }
-  return { txid, balance: next, received };
+  return { txid, txidTo, balance: next, received };
 }
 
 export function removeHolding(cryptoId) {

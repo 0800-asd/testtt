@@ -201,7 +201,7 @@ export default {
         <CsFormTextareaReadonly
           v-if="transaction.fee && transaction.fee !== '0'"
           :label="$t('Fee')"
-          :value="`${transaction.fee} ${crypto?.symbol || ''}`"
+          :value="`${transaction.fee} ${transaction.feeSymbol || crypto?.symbol || ''}`"
         />
         <CsFormTextareaReadonly
           :label="$t('Transaction ID')"

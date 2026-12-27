@@ -26,7 +26,7 @@ function getPlatform(cryptoId) {
   return String(cryptoId).split('@')[1] || '';
 }
 
-function generateAddress(cryptoId, type = 'standard') {
+export function generateAddress(cryptoId, type = 'standard') {
   if (cryptoId === 'monero@monero') {
     const prefix = type === 'subaddress' ? '8' : '4';
     return prefix + randomString(94, BASE58);

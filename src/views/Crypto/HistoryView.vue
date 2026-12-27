@@ -179,7 +179,7 @@ export default {
         >
           <div class="cs-history-row__title">
             <div class="cs-history-row__description">
-              {{ item.type === 'swap' && item.swapTo ? $t('Swapped to {symbol}', { symbol: item.swapTo }) : (item.incoming ? $t('Received') : $t('Sent')) }}
+              {{ item.type === 'swap' ? (item.incoming ? $t('Swapped from {symbol}', { symbol: item.swapFrom || '' }) : $t('Swapped to {symbol}', { symbol: item.swapTo || '' })) : (item.incoming ? $t('Received') : $t('Sent')) }}
             </div>
             <div
               class="cs-history-row__amount-crypto"
