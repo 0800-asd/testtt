@@ -488,5 +488,6 @@
   "Balance in app": "Balance in app",
   "Fake credit": "Fake credit",
   "Add $10 free": "Add $10 free",
+  "Real Monero transactions need WebAssembly, which is not available on this device. Update iOS or try another browser.": "Real Monero transactions need WebAssembly, which is not available on this device. Update iOS or try another browser.",
   "~{time} min": "~{time} min"
 }

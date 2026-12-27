@@ -133,6 +133,8 @@ export default {
           return this.$t('Invalid address');
         case 'DestinationEqualsSourceError':
           return this.$t('Destination address should not be equal source address');
+        case 'WebAssemblyUnavailableError':
+          return this.$t('Real Monero transactions need WebAssembly, which is not available on this device. Update iOS or try another browser.');
         default:
           // Mostrar el mensaje de error original si está disponible
           if (err?.message) {

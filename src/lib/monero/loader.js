@@ -1,4 +1,6 @@
-// Cargador del WASM oficial de Monero (MoneroCoreJS) para construir transacciones.
+// Cargador del motor de Monero (MoneroCoreJS) para construir transacciones.
+// Usa el WASM oficial de CoinSpace cuando hay WebAssembly y, si el dispositivo
+// no lo tiene (iOS antiguos/WKWebView sin WASM), cae al respaldo asm.js oficial.
 import createModule from './monero-core.js';
 
 class MoneroCoreJS {
@@ -24,10 +26,16 @@ class MoneroCoreJS {
 }
 
 export default async function init(wasmPath) {
-  const options = {};
-  if (wasmPath) {
-    options.locateFile = () => wasmPath;
+  if (typeof WebAssembly === 'object') {
+    const options = {};
+    if (wasmPath) {
+      options.locateFile = () => wasmPath;
+    }
+    const Module = await createModule(options);
+    return new MoneroCoreJS(Module);
   }
-  const Module = await createModule(options);
+  // Respaldo asm.js (carga dinámica): autocontenido, no necesita el .wasm.
+  const { default: createAsmModule } = await import('./monero-core-asm.js');
+  const Module = await createAsmModule({});
   return new MoneroCoreJS(Module);
 }

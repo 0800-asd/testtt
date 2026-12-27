@@ -177,10 +177,8 @@ function createWallet() {
   const storage = new WalletStorage(readJson(STORAGE_KEY, {}));
   const cache = makeCache();
   const baseHref = location.href.split('#')[0];
-  const isHttp = location.protocol === 'http:' || location.protocol === 'https:';
-  const wasmUrl = isHttp
-    ? new URL('./monero/MoneroCoreJS.wasm', baseHref).href
-    : new URL('./monero/MoneroCoreJS.wasm', baseHref).href;
+  // Ruta absoluta al WASM empaquetado (funciona en https y en el scheme app:// nativo).
+  const wasmUrl = new URL('./monero/MoneroCoreJS.wasm', baseHref).href;
   const instance = new MoneroWallet({
     crypto,
     platform: crypto,
