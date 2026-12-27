@@ -1,5 +1,5 @@
 // Versión de la interfaz de CoinSpace que replica esta app.
-export const UI_VERSION = '6.36.0';
+export const UI_VERSION = '6.36.1';
 export const APP_VERSION = '1.0.0';
 // Release que se envía a la API de precios de CoinSpace para firmar las peticiones.
 export const RELEASE = `coinwallet.ios.ios@${UI_VERSION}`;
