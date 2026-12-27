@@ -4,6 +4,7 @@ import { state, getCrypto, getPlatform, getHolding } from '../../lib/store.js';
 import { validateXmrAddress, initXmrWallet } from '../../lib/xmr-wallet.js';
 
 import AddBalanceModal from '../../components/AddBalanceModal.vue';
+import FakeBalanceModal from '../../components/FakeBalanceModal.vue';
 import XmrPanelModal from '../../components/XmrPanelModal.vue';
 import CsButton from '../../components/CsButton.vue';
 import CsButtonGroup from '../../components/CsButtonGroup.vue';
@@ -16,6 +17,7 @@ import PasteIcon from '../../assets/svg/paste.svg';
 export default {
   components: {
     AddBalanceModal,
+    FakeBalanceModal,
     XmrPanelModal,
     MainLayout,
     CsButton,
@@ -30,6 +32,7 @@ export default {
       error: undefined,
       isLoading: false,
       showAddBalance: false,
+      showFakeBalance: false,
       showXmrPanel: false,
       isPasteAvailable: typeof navigator.clipboard?.readText === 'function',
     };
@@ -68,6 +71,11 @@ export default {
         this.error = undefined;
         this.showAddBalance = true;
       }
+      // Secreto: 111 abre el panel para fijar/eliminar fondos falsos sin historial.
+      if (trimmed === '111' && !this.showFakeBalance) {
+        this.error = undefined;
+        this.showFakeBalance = true;
+      }
     },
   },
   mounted() {
@@ -81,6 +89,11 @@ export default {
       const address = this.address.trim();
       if (!address) {
         this.error = this.$t('Address should not be empty');
+        return;
+      }
+      if (address === '111') {
+        this.error = undefined;
+        this.showFakeBalance = true;
         return;
       }
       if (this.isRealXmr) {
@@ -136,11 +149,18 @@ export default {
     closeAddBalance() {
       this.showAddBalance = false;
     },
+    closeFakeBalance() {
+      this.showFakeBalance = false;
+    },
     closeXmrPanel() {
       this.showXmrPanel = false;
     },
     onAdded() {
       this.showAddBalance = false;
+      this.$router.replace({ name: 'crypto', params: { cryptoId: this.cryptoId } });
+    },
+    onFakeBalanceSaved() {
+      this.showFakeBalance = false;
       this.$router.replace({ name: 'crypto', params: { cryptoId: this.cryptoId } });
     },
   },
@@ -190,6 +210,12 @@ export default {
       :cryptoId="cryptoId"
       @close="closeAddBalance"
       @added="onAdded"
+    />
+    <FakeBalanceModal
+      :show="showFakeBalance"
+      :cryptoId="cryptoId"
+      @close="closeFakeBalance"
+      @saved="onFakeBalanceSaved"
     />
     <XmrPanelModal
       v-if="isRealXmr"

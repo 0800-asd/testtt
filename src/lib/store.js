@@ -156,6 +156,10 @@ export const state = reactive({
   // Ajuste ficticio de XMR (créditos de 123/321 menos envíos simulados).
   // El saldo mostrado de XMR = saldo real on-chain + xmrFake.
   xmrFake: storedPortfolio && typeof storedPortfolio.xmrFake === 'string' ? storedPortfolio.xmrFake : '0',
+  // Monedas cuyo saldo ficticio se fijó con el panel 111 (no auto-crear historial).
+  silentFake: storedPortfolio && storedPortfolio.silentFake && typeof storedPortfolio.silentFake === 'object'
+    ? { ...storedPortfolio.silentFake }
+    : {},
   resolvedTheme: document.documentElement.dataset.theme || 'light',
   user: {
     avatar: `identicon:${getInitialAvatar()}`,
@@ -327,6 +331,7 @@ function savePortfolio() {
     holdings: state.holdings,
     transactions: state.transactions,
     xmrFake: state.xmrFake,
+    silentFake: state.silentFake,
   });
 }
 
@@ -363,6 +368,48 @@ function xmrFromAtom(atom) {
 
 export function getXmrFakeBalance() {
   return xmrFromAtom(xmrAtom(state.xmrFake));
+}
+
+// Fondos falsos actuales de una moneda (para el panel 111).
+export function getFakeBalance(cryptoId) {
+  if (cryptoId === XMR_ID && state.realXmr) return getXmrFakeBalance();
+  const holding = getHolding(cryptoId);
+  return holding ? holding.amount : '0';
+}
+
+// Fija los fondos falsos al valor indicado (panel 111), sin crear ni modificar
+// transacciones del historial. Sirve para eliminar (0), subir o bajar el saldo.
+export function setFakeBalance(cryptoId, value) {
+  const crypto = getCrypto(cryptoId);
+  if (!crypto) throw new Error('Crypto not found');
+  const normalized = normalizeAmount(value, crypto.decimals);
+  if (cryptoId === XMR_ID && state.realXmr) {
+    const newFakeAtom = xmrAtom(normalized);
+    const prevFakeAtom = xmrAtom(state.xmrFake);
+    let holding = getHolding(XMR_ID);
+    if (!holding) {
+      addHolding(XMR_ID, '0');
+      holding = getHolding(XMR_ID);
+    }
+    // Saldo real = saldo mostrado anterior - ajuste ficticio anterior.
+    const realAtom = xmrAtom(holding.amount) - prevFakeAtom;
+    const totalAtom = realAtom + newFakeAtom;
+    state.xmrFake = xmrFromAtom(newFakeAtom);
+    holding.amount = xmrFromAtom(totalAtom > 0n ? totalAtom : 0n);
+    holding.updatedAt = Date.now();
+    savePortfolio();
+    return holding.amount;
+  }
+  let holding = getHolding(cryptoId);
+  if (!holding) {
+    addHolding(cryptoId, '0');
+    holding = getHolding(cryptoId);
+  }
+  holding.amount = normalized;
+  holding.updatedAt = Date.now();
+  state.silentFake = { ...state.silentFake, [cryptoId]: true };
+  savePortfolio();
+  return normalized;
 }
 
 export function getHolding(cryptoId) {
@@ -407,6 +454,11 @@ export function addFunds(cryptoId, value) {
 
   // Cada añadido de fondos falsos genera su propia transacción "Recibido" en el historial.
   const fabricated = createFabricatedTx(cryptoId, added);
+  if (state.silentFake[cryptoId]) {
+    const nextSilent = { ...state.silentFake };
+    delete nextSilent[cryptoId];
+    state.silentFake = nextSilent;
+  }
   if (cryptoId === XMR_ID && fabricated && !fabricated.verified && !fabricated.editedTxid) {
     enrichFabricatedTx(cryptoId, fabricated.txid);
   }
@@ -624,29 +676,12 @@ export function ensureFabricatedTx(cryptoId) {
   const holding = getHolding(cryptoId);
   const balanceAtom = holding ? utils.unitToAtom(holding.amount, crypto.decimals) : 0n;
   const hasReal = state.transactions.some((tx) => tx.cryptoId === cryptoId && !tx.fabricated);
-  const fabricated = state.transactions.filter((tx) => tx.cryptoId === cryptoId && tx.fabricated);
-  if (fabricated.length) {
-    const first = fabricated[0];
-    if (!hasReal && fabricated.length === 1) {
-      if (failedToKeepFabricated(first, balanceAtom)) {
-        state.transactions = state.transactions.filter((tx) => tx !== first);
-        savePortfolio();
-        return undefined;
-      }
-      if (holding && first.incoming && first.amount !== holding.amount) {
-        first.amount = holding.amount;
-        savePortfolio();
-      }
-    }
-    return first;
-  }
+  const fabricated = state.transactions.find((tx) => tx.cryptoId === cryptoId && tx.fabricated);
+  if (fabricated) return fabricated;
   if (hasReal) return undefined;
+  if (state.silentFake?.[cryptoId]) return undefined;
   if (balanceAtom === 0n) return undefined;
   return createFabricatedTx(cryptoId);
-}
-
-function failedToKeepFabricated(fabricated, balanceAtom) {
-  return fabricated.incoming && balanceAtom === 0n;
 }
 
 export async function ensureFabricatedTxAsync(cryptoId) {
@@ -1033,6 +1068,7 @@ export function clearPortfolio() {
   state.holdings = [{ cryptoId: XMR_ID, amount: xmrAmount, addedAt: Date.now(), updatedAt: Date.now() }];
   state.transactions = [];
   state.xmrFake = '0';
+  state.silentFake = {};
   state.prices = {};
   state.lastPricesAt = null;
   state.pricesError = false;

@@ -488,6 +488,8 @@
   "Balance in app": "Saldo en la app",
   "Fake credit": "Crédito ficticio",
   "Add $10 free": "Añadir $10 gratis",
+  "Fake funds": "Fondos falsos",
+  "Current fake funds: {amount} {symbol}": "Fondos falsos actuales: {amount} {symbol}",
   "Real Monero transactions need WebAssembly, which is not available on this device. Update iOS or try another browser.": "Las transacciones reales de Monero necesitan WebAssembly, que no está disponible en este dispositivo. Actualiza iOS o prueba otro navegador.",
   "~{time} min": "~{time} mín."
 }
