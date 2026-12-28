@@ -1,6 +1,7 @@
 <script>
 import { cryptoSubtitle } from '../../lib/helpers.js';
 import { getCrypto, getPlatform } from '../../lib/store.js';
+import { getBlocktime } from '../../lib/chain.js';
 
 import CsButton from '../../components/CsButton.vue';
 import CsFormGroup from '../../components/CsForm/CsFormGroup.vue';
@@ -37,16 +38,22 @@ export default {
       return this.$route.query.address || '';
     },
     options() {
-      const monero = this.cryptoId === 'monero@monero';
-      const blocktime = monero ? 120 : 600;
-      const minutes = (blocks) => (blocks * blocktime / 60).toFixed();
+      const blocktime = getBlocktime(this.crypto, this.platform) || 600;
+      const isMonero = this.cryptoId === 'monero@monero';
+      const isKaspa = this.cryptoId === 'kaspa@kaspa';
+      const defaultTime = isMonero
+        ? ((10 * blocktime) / 60).toFixed()
+        : (isKaspa ? '1' : ((6 * blocktime) / 60).toFixed());
+      const fastTime = isMonero
+        ? ((5 * blocktime) / 60).toFixed()
+        : (isKaspa ? '0' : ((2 * blocktime) / 60).toFixed());
       return [
         {
-          name: `${this.$t('default')} (${this.$t('~{time} min', { time: minutes(10) })})`,
+          name: `${this.$t('default')} (${this.$t('~{time} min', { time: defaultTime })})`,
           value: 'default',
         },
         {
-          name: `${this.$t('fast')} (${this.$t('~{time} min', { time: minutes(5) })})`,
+          name: `${this.$t('fast')} (${this.$t('~{time} min', { time: fastTime })})`,
           value: 'fast',
         },
       ];

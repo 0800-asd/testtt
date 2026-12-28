@@ -607,7 +607,11 @@ export default {
           fee: this.fee,
           realTx,
           realTxTo,
-          providerName: this.providerInfo?.name || '',
+          provider: {
+            id: this.providerInfo?.id || this.provider || '',
+            name: this.providerInfo?.name || '',
+            url: this.providerInfo?.url || '',
+          },
         });
         this.swapStatus = true;
         this.statusMessage = undefined;

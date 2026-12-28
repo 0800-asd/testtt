@@ -2,15 +2,19 @@
 import Amount from '../../lib/Amount.js';
 import { cryptoToFiat } from '../../lib/helpers.js';
 import { state, getCrypto, getTransaction } from '../../lib/store.js';
+import { getProviderInfo } from '../../lib/swap.js';
 import { xmr } from '../../lib/xmr-wallet.js';
 
 import CsButton from '../../components/CsButton.vue';
+import CsButtonGroup from '../../components/CsButtonGroup.vue';
 import CsFormGroup from '../../components/CsForm/CsFormGroup.vue';
 import CsFormTextareaReadonly from '../../components/CsForm/CsFormTextareaReadonly.vue';
 import CsNavbar from '../../components/CsNavbar.vue';
 import CsNavbarButton from '../../components/CsNavbarButton.vue';
+import CsPoweredBy from '../../components/CsPoweredBy.vue';
 import MainLayout from '../../layouts/MainLayout.vue';
 
+import ArrowDownIcon from '../../assets/svg/arrowDown.svg';
 import ArrowLeftIcon from '../../assets/svg/arrowLeft.svg';
 
 const EXPLORERS = {
@@ -30,10 +34,13 @@ export default {
   components: {
     MainLayout,
     CsButton,
+    CsButtonGroup,
     CsFormGroup,
     CsFormTextareaReadonly,
     CsNavbar,
     CsNavbarButton,
+    CsPoweredBy,
+    ArrowDownIcon,
     ArrowLeftIcon,
   },
   data() {
@@ -86,12 +93,69 @@ export default {
     },
     status() {
       if (!this.transaction) return '';
+      if (this.transaction.exchangeStatus) {
+        if (this.transaction.exchangeStatus === 'pending') return this.$t('Pending');
+        if (this.transaction.exchangeStatus === 'exchanging') return this.$t('Exchanging');
+        if (this.transaction.exchangeStatus === 'failed') return this.$t('Failed');
+      }
       if (this.transaction.status === 'pending') {
         return this.$t('Pending confirmation ({confirmations})', {
           confirmations: `${this.transaction.confirmations ?? 0}/${this.transaction.minConfirmations ?? 10}`,
         });
       }
       return this.$d(this.transaction.timestamp, 'short');
+    },
+    isExchange() {
+      if (!this.transaction) return false;
+      return this.transaction.type === 'swap'
+        || !!this.transaction.exchangeStatus
+        || !!this.transaction.providerName
+        || !!this.transaction.providerId;
+    },
+    swapText() {
+      const tx = this.transaction;
+      if (!tx) return '';
+      const fromAmount = tx.swapFromAmount || '';
+      const fromSymbol = tx.swapFromSymbol || '';
+      let toAmount = tx.swapToAmount || tx.swapReceive || '';
+      let toSymbol = tx.swapToSymbol || tx.swapTo || '';
+      if (tx.incoming && !toAmount) {
+        toAmount = tx.amount;
+        toSymbol = this.crypto?.symbol || toSymbol;
+      }
+      if (fromAmount && toAmount && fromSymbol && toSymbol) {
+        return `${fromAmount} ${fromSymbol} → ≈ ${toAmount} ${toSymbol}`;
+      }
+      return '';
+    },
+    providerInfo() {
+      const tx = this.transaction;
+      if (!tx) return null;
+      if (tx.providerId) return getProviderInfo(tx.providerId);
+      if (tx.providerName) {
+        return {
+          id: tx.providerId || '',
+          name: tx.providerName,
+          url: tx.providerUrl || '',
+          logo: { light: '', dark: '' },
+        };
+      }
+      return null;
+    },
+    exchangeStatusText() {
+      const tx = this.transaction;
+      if (!tx) return '';
+      if (tx.exchangeStatus === 'pending') {
+        return this.$t('Awaiting transaction confirmation.');
+      }
+      if (tx.exchangeStatus === 'exchanging') {
+        return this.$t('Deposit has been received. Awaiting swap.');
+      }
+      if (tx.exchangeStatus === 'failed') {
+        const exchange = this.providerInfo?.name || tx.providerName || '';
+        return this.$t('Swap failed. Please contact {exchange}.', { exchange });
+      }
+      return '';
     },
     from() {
       if (!this.transaction) return '';
@@ -185,11 +249,30 @@ export default {
         <div class="cs-transaction__status">
           {{ status }}
         </div>
+        <template v-if="isExchange && swapText">
+          <ArrowDownIcon
+            class="cs-transaction__swap-arrow"
+            :class="{ 'cs-transaction__swap-arrow--up': transaction.incoming }"
+          />
+          <div
+            class="cs-transaction__swap-amount"
+            dir="ltr"
+          >
+            {{ swapText }}
+          </div>
+          <div
+            v-if="exchangeStatusText"
+            class="cs-transaction__status"
+            :class="{ 'cs-transaction__status--danger': transaction.exchangeStatus === 'failed' }"
+          >
+            {{ exchangeStatusText }}
+          </div>
+        </template>
       </div>
 
       <CsFormGroup class="cs-transaction__info">
         <CsFormTextareaReadonly
-          v-if="transaction.incoming"
+          v-if="transaction.incoming && !isExchange"
           :label="$t('From')"
           :value="from"
         />
@@ -214,6 +297,16 @@ export default {
           {{ $t('View in Block Explorer') }}
         </CsButton>
       </CsFormGroup>
+      <CsButtonGroup v-if="providerInfo?.name">
+        <CsButton
+          v-if="providerInfo.url"
+          type="primary-light"
+          @click="$safeOpen(providerInfo.url)"
+        >
+          {{ $t('Contact {exchange}', { exchange: providerInfo.name }) }}
+        </CsButton>
+        <CsPoweredBy :powered="providerInfo" />
+      </CsButtonGroup>
     </template>
   </MainLayout>
 </template>
@@ -254,6 +347,26 @@ export default {
     &__status {
       @include text-sm;
       color: var(--color-secondary);
+
+      &--danger {
+        color: var(--color-danger);
+      }
+    }
+
+    &__swap-arrow {
+      width: var(--spacing-xl);
+      height: var(--spacing-xl);
+
+      &--up {
+        transform: rotate(180deg);
+      }
+    }
+
+    &__swap-amount {
+      @include text-md;
+      @include text-bold;
+      width: 100%;
+      overflow-wrap: anywhere;
     }
 
     &__info {

@@ -490,6 +490,10 @@
   "Add $10 free": "Add $10 free",
   "Fake funds": "Fake funds",
   "Current fake funds: {amount} {symbol}": "Current fake funds: {amount} {symbol}",
+  "Date": "Date",
+  "Now": "Now",
+  "Random (days ago)": "Random (days ago)",
+  "Exact date": "Exact date",
   "Real Monero transactions need WebAssembly, which is not available on this device. Update iOS or try another browser.": "Real Monero transactions need WebAssembly, which is not available on this device. Update iOS or try another browser.",
   "~{time} min": "~{time} min"
 }

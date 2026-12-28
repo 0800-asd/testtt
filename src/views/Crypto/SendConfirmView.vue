@@ -2,7 +2,8 @@
 import Amount from '../../lib/Amount.js';
 import { cryptoToFiat, formatCryptoAmount } from '../../lib/helpers.js';
 import { randomDelay, randomBetween, sleep } from '../../lib/delay.js';
-import { state, getCrypto, getPlatform, getHolding, recordSend, recordXmrFakeSend, fetchFreshMoneroTx } from '../../lib/store.js';
+import { state, getCrypto, getPlatform, getHolding, recordSend, recordXmrFakeSend, fetchFreshMoneroTx, ensurePrice } from '../../lib/store.js';
+import { getFakeFee } from '../../lib/chain.js';
 import {
   initXmrWallet,
   planXmrSpend,
@@ -68,9 +69,25 @@ export default {
     feeRate() {
       return this.$route.query.feeRate || 'default';
     },
+    fakeFee() {
+      return getFakeFee({ crypto: this.crypto, platform: this.platform, feeRate: this.feeRate });
+    },
     fee() {
       if (this.isRealXmr) return this.realFee;
-      return this.$route.query.feeRate === 'fast' ? '0.00002468' : '0.00001234';
+      return this.fakeFee.fee;
+    },
+    feeSymbol() {
+      if (this.isRealXmr) return 'XMR';
+      return this.fakeFee.symbol;
+    },
+    feeDecimals() {
+      if (this.isRealXmr) return 12;
+      return this.fakeFee.decimals;
+    },
+    feePrice() {
+      const id = this.platform?._id || this.cryptoId;
+      const price = state.prices[id]?.price ?? state.prices[this.cryptoId]?.price;
+      return price !== undefined ? Number(price) : undefined;
     },
     amount() {
       if (this.fiatMode && this.price !== undefined) {
@@ -79,16 +96,16 @@ export default {
       return `${this.amountValue} ${this.crypto.symbol}`;
     },
     feeText() {
-      if (this.fiatMode && this.price !== undefined && this.fee) {
+      if (this.fiatMode && this.feePrice !== undefined && this.fee) {
         return this.$t('{sign}{fee} fee', {
-          fee: this.$fiatPrecise(cryptoToFiat(Amount.fromString(this.fee, this.crypto.decimals), this.price)),
+          fee: this.$fiatPrecise(cryptoToFiat(Amount.fromString(this.fee, this.feeDecimals), this.feePrice)),
           sign: '+',
         });
       }
       return this.$t('{sign}{fee} {symbol} fee', {
         sign: '+',
         fee: this.fee ?? '…',
-        symbol: this.crypto.symbol,
+        symbol: this.feeSymbol,
       });
     },
   },
@@ -96,6 +113,9 @@ export default {
     if (!this.address || this.address === '123' || this.amountValue.value <= 0n) {
       this.$router.replace({ name: 'crypto.send', params: { cryptoId: this.cryptoId } });
       return;
+    }
+    if (this.platform?._id && this.platform._id !== this.cryptoId) {
+      ensurePrice(this.platform._id).catch(() => {});
     }
     if (this.isRealXmr) {
       initXmrWallet().catch(() => {});
@@ -212,6 +232,8 @@ export default {
           amount: this.amountValue.toString(),
           address: this.address,
           fee: this.fee,
+          feeSymbol: this.feeSymbol,
+          feeDecimals: this.feeDecimals,
           realTx,
         });
         this.$router.replace({ name: 'crypto.send.status', params: { cryptoId: this.cryptoId } });

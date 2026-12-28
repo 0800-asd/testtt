@@ -7,6 +7,7 @@ import Amount from './Amount.js';
 import { getDeviceSeedBytes } from './api.js';
 import { RELEASE } from './version.js';
 import { state } from './store.js';
+import { getFakeFee } from './chain.js';
 import { xmr, estimateXmrFee } from './xmr-wallet.js';
 
 const SWAP_BASE = 'https://swap.coin.space/';
@@ -195,10 +196,5 @@ export async function getSwapFee({ crypto, platform, amount, price }) {
     }
     return { fee: xmrFeeCache || '0.00003268', symbol: 'XMR' };
   }
-  const symbol = platform?.symbol || crypto?.symbol || '';
-  let fee = '0.00001234';
-  if (crypto?.type === 'token') {
-    fee = symbol === 'ETH' ? '0.00042' : '0.00001234';
-  }
-  return { fee, symbol };
+  return getFakeFee({ crypto, platform, feeRate: 'default' });
 }

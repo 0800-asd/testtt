@@ -107,6 +107,11 @@ export default {
       if (item.status === 'failed') {
         return this.$t('Transaction failed');
       }
+      if (item.type === 'swap' && item.exchangeStatus) {
+        if (item.exchangeStatus === 'pending') return this.$t('Pending');
+        if (item.exchangeStatus === 'exchanging') return this.$t('Exchanging');
+        if (item.exchangeStatus === 'failed') return this.$t('Failed');
+      }
       if (item.status === 'pending') {
         return this.$t('Pending {confirmations}', {
           confirmations: `${item.confirmations ?? 0}/${item.minConfirmations ?? 10}`,
